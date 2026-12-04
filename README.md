@@ -13,6 +13,11 @@ respuesta sale por el parlante.
 Las capturas salen del simulador de interfaz del SDK al tamaño de esta pantalla
 (`MUSE_SIM_BOARD=lcd183`), no de la placa real.
 
+En vez del personaje de Meta, el avatar es una llama kawaii con pelajes y
+accesorios intercambiables (detalles en [`muse/README.md`](muse/README.md#avatar-la-llama)):
+
+![Looks de la llama](muse/docs/img/looks.png)
+
 El SDK original no trae esta placa. Lo que agrega este repo está en [`muse/`](muse/):
 
 | Archivo | Qué es |
@@ -20,6 +25,8 @@ El SDK original no trae esta placa. Lo que agrega este repo está en [`muse/`](m
 | `muse/esp32/components/muse/boards/board_waveshare_s3_lcd183.c` | Soporte de la placa: pantalla ST7789, táctil CST816S, audio ES8311 + ES7210, PMU AXP2101, botones BOOT y PWR |
 | `muse/esp32/devices/sdkconfig.muse-waveshare-s3-lcd183` | Configuración de ESP-IDF para la placa (PSRAM octal, 16 MB de flash, USB) |
 | `muse/patches/0001-registrar-waveshare-s3-lcd183.patch` | Registra la placa en el Kconfig, el CMake, los componentes y las herramientas del SDK |
+| `muse/esp32/components/muse/avatar/` | La llama: sprite, animación, pelajes y accesorios intercambiables (tres toques la cambian) |
+| `muse/tools/` | Conversión del dibujo de Higgsfield al sprite |
 | `muse/UPSTREAM` | Commit del SDK de Meta sobre el que se aplica |
 | `muse/setup.sh` | Clona el SDK en esa versión, copia los archivos y aplica el parche |
 

@@ -19,6 +19,47 @@ La placa se sumó siguiendo la receta del propio SDK
 - **Kconfig:** `CONFIG_MUSE_BOARD_WAVESHARE_S3_LCD183`
 - **ID:** `waveshare_s3_lcd183`
 
+## Avatar: la llama
+
+En lugar del personaje por defecto del SDK, el gadget muestra una llama
+propia (`esp32/components/muse/avatar/`, carpeta que el SDK reserva para
+avatares propios y que git ignora allá; acá sí se guarda).
+
+![Looks de la llama](docs/img/looks.png)
+
+- **Dibujo.** Ilustración generada con Higgsfield y reducida a un sprite de
+  192×192 con 63 colores. El texto comprimido está en
+  `tools/llama_sprite_192.txt`. `tools/gen_llama_sprite.py` lo convierte en
+  `avatar/llama_sprite.inc`. La versión crema anterior quedó en
+  `tools/llama_crema_192.txt`.
+- **Animación, en `avatar/muse_pixel.c`:**
+  - respira y salta cuando la tocás;
+  - parpadea y cierra los ojos al dormir;
+  - abre la boca con la voz;
+  - suelta partículas del color de cada estado.
+- **Pelajes y accesorios, en `avatar/llama_looks.inc`:**
+  - Pelajes: caramelo, nieve, chocolate, plata, rosa, menta y lavanda.
+  - Accesorios: gorro de fiesta, corona, moño, flor, anteojos de sol y
+    bufanda. Se pueden combinar.
+  - Un look es un pelaje más sus accesorios.
+  - **Tres toques seguidos sobre la llama** pasan al look siguiente, que
+    queda guardado en NVS.
+  - Para sumar un diseño: los accesorios son dibujos de pixel art escritos
+    como texto (una letra por color) y los pelajes son un tono, una
+    saturación y un brillo.
+- **Estilos de dibujo.** `LLAMA_STYLE` vale 0 (nítido, el de siempre),
+  1 (partículas) o 2 (bloques).
+- **En el simulador** se pueden fijar las variables de entorno `LLAMA_LOOK`,
+  `LLAMA_SKIN`, `LLAMA_ACC` (máscara de bits) y `LLAMA_STYLE`. Ejemplo:
+
+  ```bash
+  LLAMA_LOOK=5 MUSE_SIM_BOARD=lcd183 build/muse_simulator
+  ```
+
+- **Redibujo parcial.** El renderer implementa `muse_pixel_cell_rgb565`: le
+  da a la interfaz una firma por celda para que redibuje justo lo que
+  cambió. Sin eso quedaban restos en pantalla.
+
 ## Hardware y de dónde salió cada dato
 
 Los pines salen del BSP oficial de Waveshare
