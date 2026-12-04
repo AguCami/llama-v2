@@ -1,0 +1,175 @@
+diff --git a/esp32/AGENTS.md b/esp32/AGENTS.md
+index 19e95f2..d2bb1eb 100644
+--- a/esp32/AGENTS.md
++++ b/esp32/AGENTS.md
+@@ -71,6 +71,7 @@ before adding a feature to one.
+ | Waveshare ESP32-S3-Touch-LCD-1.85B | `esp32s3` | `devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-185b` | `tools/muse/board.sh build 185b` |
+ | Waveshare ESP32-S3-Touch-LCD-1.85C | `esp32s3` | `devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-185c` | `tools/muse/board.sh build 185c` |
+ | Waveshare ESP32-S3-Touch-LCD-1.9 | `esp32s3` | `devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-lcd19` | `tools/muse/board.sh build lcd19` |
++| Waveshare ESP32-S3-Touch-LCD-1.83 | `esp32s3` | `devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-lcd183` | `tools/muse/board.sh build lcd183` |
+ | Waveshare ESP32-S3-Touch-AMOLED-2.16 | `esp32s3` | `devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-216` | `tools/muse/board.sh build s3-216` |
+ | Waveshare ESP32-S3-Touch-AMOLED-1.43C | `esp32s3` | `devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-143c` | `tools/muse/board.sh build 143c` |
+ | Espressif ESP-Mosaico (experimental; ESP-IDF master, see `devices/README.md`) | `esp32s31` | `devices/sdkconfig.muse;devices/sdkconfig.muse-esp-mosaico;devices/sdkconfig.muse-esp-mosaico-iris` | `tools/muse/board.sh build mosaico` |
+diff --git a/esp32/components/muse/CMakeLists.txt b/esp32/components/muse/CMakeLists.txt
+index fcb1e17..b4ee788 100644
+--- a/esp32/components/muse/CMakeLists.txt
++++ b/esp32/components/muse/CMakeLists.txt
+@@ -286,6 +286,8 @@ if(CONFIG_MUSE_ENABLED)
+         list(APPEND srcs "boards/board_waveshare_s3_lcd349.c")
+     elseif(CONFIG_MUSE_BOARD_VN_S3_183)
+         list(APPEND srcs "boards/board_vn_s3_183.c")
++    elseif(CONFIG_MUSE_BOARD_WAVESHARE_S3_LCD183)
++        list(APPEND srcs "boards/board_waveshare_s3_lcd183.c")
+     elseif(CONFIG_MUSE_BOARD_AI_PASSPORT)
+         list(APPEND srcs "boards/board_ai_passport.c")
+     elseif(CONFIG_MUSE_BOARD_WXM_WG1200)
+diff --git a/esp32/components/muse/Kconfig b/esp32/components/muse/Kconfig
+index c0b9d31..543fb6d 100644
+--- a/esp32/components/muse/Kconfig
++++ b/esp32/components/muse/Kconfig
+@@ -299,6 +299,10 @@ menu "Muse"
+             bool "Waveshare ESP32-S3-Touch-LCD-1.9 (170x320 SH8601, one button)"
+             depends on IDF_TARGET_ESP32S3
+ 
++        config MUSE_BOARD_WAVESHARE_S3_LCD183
++            bool "Waveshare ESP32-S3-Touch-LCD-1.83 (240x284 ST7789 touch LCD, ES8311 and ES7210, AXP2101)"
++            depends on IDF_TARGET_ESP32S3
++
+         config MUSE_BOARD_WAVESHARE_S3_LCD_35
+             bool "Waveshare ESP32-S3-Touch-LCD-3.5 (ESP32-S3, 480x320 touch LCD, ES8311 speaker and mic)"
+             depends on IDF_TARGET_ESP32S3
+@@ -406,6 +410,7 @@ menu "Muse"
+         default "deotaland_rorolee" if MUSE_BOARD_DEOTALAND_ROROLEE
+         default "viewe_smartring_plus" if MUSE_BOARD_VIEWE_SMARTRING_PLUS
+         default "waveshare_s3_lcd19" if MUSE_BOARD_WAVESHARE_S3_LCD19
++        default "waveshare_s3_lcd183" if MUSE_BOARD_WAVESHARE_S3_LCD183
+         default "spotpear_esp32_ai_128" if MUSE_BOARD_SPOTPEAR_ESP32_AI_128
+         default "waveshare_s3_lcd_35" if MUSE_BOARD_WAVESHARE_S3_LCD_35
+         default "virtual_display" if MUSE_BOARD_VIRTUAL_DISPLAY
+diff --git a/esp32/components/muse/idf_component.yml b/esp32/components/muse/idf_component.yml
+index 710cee1..c26fe93 100644
+--- a/esp32/components/muse/idf_component.yml
++++ b/esp32/components/muse/idf_component.yml
+@@ -69,7 +69,7 @@ dependencies:
+   espressif/esp_lvgl_adapter:
+     version: "0.6.4"
+     rules:
+-      - if: "$CONFIG{MUSE_BOARD_ID} in [\"dfrobot_unihiker_k10\", \"ostb_echoear_2st\", \"esp_vocat_1_2\", \"waveshare_s3_175c\", \"waveshare_s3_175\", \"waveshare_s3_18\", \"waveshare_s3_216\", \"waveshare_s3_206\", \"waveshare_s3_185b\", \"waveshare_s3_185c\", \"waveshare_s3_143\", \"waveshare_s3_146\", \"lilygo_s3_amoled_175\", \"aipi\", \"atk_dnesp32s3_box\", \"atk_dnesp32s3_box2\", \"m5stack_cardputer_adv\", \"m5stack_atoms3\", \"sensecap_watcher\", \"m5stack_sticks3\", \"crowpanel_advance_43\", \"m5stack_stickc_plus2\", \"m5stack_stopwatch\", \"m5stack_triviapod\", \"seeed_wio_tracker_l2\", \"seeed_xiao_s3_147\", \"fnk0104b\", \"vn_s3_183\", \"ai_passport\", \"waveshare_s3_lcd128\", \"spotpear_esp32_ai_128\", \"esp_mosaico\", \"waveshare_p4_lcd35\", \"deotaland_rorolee\", \"waveshare_s3_lcd19\", \"waveshare_s3_143c\", \"viewe_smartring_plus\", \"waveshare_s3_lcd_35\", \"waveshare_c6_18\", \"opengnd_sku01\"]"
++      - if: "$CONFIG{MUSE_BOARD_ID} in [\"dfrobot_unihiker_k10\", \"ostb_echoear_2st\", \"esp_vocat_1_2\", \"waveshare_s3_175c\", \"waveshare_s3_175\", \"waveshare_s3_18\", \"waveshare_s3_216\", \"waveshare_s3_206\", \"waveshare_s3_185b\", \"waveshare_s3_185c\", \"waveshare_s3_143\", \"waveshare_s3_146\", \"lilygo_s3_amoled_175\", \"aipi\", \"atk_dnesp32s3_box\", \"atk_dnesp32s3_box2\", \"m5stack_cardputer_adv\", \"m5stack_atoms3\", \"sensecap_watcher\", \"m5stack_sticks3\", \"crowpanel_advance_43\", \"m5stack_stickc_plus2\", \"m5stack_stopwatch\", \"m5stack_triviapod\", \"seeed_wio_tracker_l2\", \"seeed_xiao_s3_147\", \"fnk0104b\", \"vn_s3_183\", \"ai_passport\", \"waveshare_s3_lcd128\", \"spotpear_esp32_ai_128\", \"esp_mosaico\", \"waveshare_p4_lcd35\", \"deotaland_rorolee\", \"waveshare_s3_lcd19\", \"waveshare_s3_lcd183\", \"waveshare_s3_143c\", \"viewe_smartring_plus\", \"waveshare_s3_lcd_35\", \"waveshare_c6_18\", \"opengnd_sku01\"]"
+   espressif/esp_lcd_ili9341:
+     version: "^2.1.0"
+     rules:
+@@ -163,7 +163,7 @@ dependencies:
+   espressif/esp_lcd_touch_cst816s:
+     version: "==1.1.2"
+     rules:
+-      - if: "$CONFIG{MUSE_BOARD_ID} in [\"waveshare_s3_185b\", \"waveshare_s3_185c\", \"waveshare_s3_lcd128\", \"waveshare_s3_lcd19\", \"viewe_smartring_plus\", \"esp_vocat_1_2\"]"
++      - if: "$CONFIG{MUSE_BOARD_ID} in [\"waveshare_s3_185b\", \"waveshare_s3_185c\", \"waveshare_s3_lcd128\", \"waveshare_s3_lcd19\", \"waveshare_s3_lcd183\", \"viewe_smartring_plus\", \"esp_vocat_1_2\"]"
+   espressif/esp_lcd_gc9a01:
+     version: "^2.0.0"
+     rules:
+diff --git a/esp32/simulator/src/sim_board.c b/esp32/simulator/src/sim_board.c
+index 87e6c3f..a780c62 100644
+--- a/esp32/simulator/src/sim_board.c
++++ b/esp32/simulator/src/sim_board.c
+@@ -115,8 +115,8 @@ static const muse_board_t s_sim_board = {
+ /*
+  * MUSE_SIM_BOARD picks the panel: watcher (default, 412 round), stopwatch
+  * (466 round, rim keys), w175 (the Waveshare S3 1.75C: 466 round, side
+- * keys), mosaico (480 square, 70 px corners) or c6 (368x448
+- * rectangle), so the UI screens render at each board's size.
++ * keys), mosaico (480 square, 70 px corners), lcd183 (the Waveshare S3
++ * LCD 1.83: 240x284 rectangle) or c6 (368x448 rectangle), so the UI screens render at each board's size.
+  */
+ static muse_board_t s_board;
+ 
+@@ -160,6 +160,17 @@ const muse_board_t *sim_board_get(void)
+         s_board.talk_button = "ai";
+         s_board.aux_button = "boot";
+         s_board.talk_hint = (muse_button_hint_t){ LV_ALIGN_TOP_RIGHT, -20, 6 };
++    } else if (which && !strcmp(which, "lcd183")) {
++        s_board.name = "Waveshare S3 LCD 1.83 Simulator";
++        s_board.width = 240;
++        s_board.height = 284;
++        s_board.round = false;
++        s_board.diagonal_in = 1.83f;
++        s_board.panel_w_mm = 0;   /* as the board: no measured width */
++        s_board.talk_button = "boot";
++        s_board.aux_button = "pwr";
++        s_board.talk_hint = (muse_button_hint_t){ LV_ALIGN_RIGHT_MID, -8, -60 };
++        s_board.aux_hint = (muse_button_hint_t){ LV_ALIGN_RIGHT_MID, -8, 60 };
+     } else if (which && !strcmp(which, "c6")) {
+         s_board.name = "Waveshare C6 1.8 Simulator";
+         s_board.width = 368;
+diff --git a/esp32/tools/muse/avatar.py b/esp32/tools/muse/avatar.py
+index 30c4f2e..5b981ca 100644
+--- a/esp32/tools/muse/avatar.py
++++ b/esp32/tools/muse/avatar.py
+@@ -136,6 +136,7 @@ BOARDS = {
+     "Waveshare ESP32-P4 3.5": "p4lcd35",
+     "Deotaland RoRoLee": "rorolee",
+     "Waveshare ESP32-S3-Touch-LCD-1.9": "lcd19",
++    "Waveshare ESP32-S3-Touch-LCD-1.83": "lcd183",
+     "VIEWE SmartRing-Plus": "smartring-plus",
+     "Waveshare ESP32-S3-Touch-LCD-3.5": "s3lcd35",
+     "WeatherXM WG1200": "wg1200",
+@@ -143,7 +144,7 @@ BOARDS = {
+ }
+ # Keep the existing keys for saved avatar builds and flash history.
+ BOARD_ALIASES = {"ostb-echoear-2st": "echoear"}
+-CHAT_BOARDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "sticks3", "watcher", "stopwatch", "triviapod", "l2", "xiao147", "cores3", "cores3lite", "stackchan", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "echoear", "esp-vocat-1.2", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35", "wg1200", "opengnd-sku01")
++CHAT_BOARDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "sticks3", "watcher", "stopwatch", "triviapod", "l2", "xiao147", "cores3", "cores3lite", "stackchan", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "echoear", "esp-vocat-1.2", "p4lcd35", "rorolee", "lcd19", "lcd183", "smartring-plus", "s3lcd35", "wg1200", "opengnd-sku01")
+ # A board.sh case line: alias) profile=...; ...;;
+ BOARD_LINE = re.compile(r"^\s*([\w.-]+)\)\s+profile=([\w.-]+);([^\n]*?);;", re.M)
+ 
+diff --git a/esp32/tools/muse/board.sh b/esp32/tools/muse/board.sh
+index 7b07b48..d8f4459 100755
+--- a/esp32/tools/muse/board.sh
++++ b/esp32/tools/muse/board.sh
+@@ -14,7 +14,7 @@
+ # limitations under the License.
+ 
+ # Build or flash Home Link for one board, or print its build directory (dir):
+-#   tools/muse/board.sh build|flash|dir <k10|s3|s3-gadget|s3-video|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|mosaico-video|aipi|atk-box|atk-box2|box3|c6|c6-206|c6ble|watcher|watcher-gadget|watcher-video|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|stopwatch-video|triviapod|l2|xiao147|cores3|cores3lite|stackchan|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|ostb-echoear-2st|echoear|esp-vocat-1.2|p4lcd35|rorolee|lcd19|smartring-plus|s3lcd35|wg1200|opengnd-sku01> [serial|port]
++#   tools/muse/board.sh build|flash|dir <k10|s3|s3-gadget|s3-video|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|mosaico-video|aipi|atk-box|atk-box2|box3|c6|c6-206|c6ble|watcher|watcher-gadget|watcher-video|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|stopwatch-video|triviapod|l2|xiao147|cores3|cores3lite|stackchan|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|ostb-echoear-2st|echoear|esp-vocat-1.2|p4lcd35|rorolee|lcd19|lcd183|smartring-plus|s3lcd35|wg1200|opengnd-sku01> [serial|port]
+ # Logs: muse_build.log and muse_flash.log in the build directory. flash finds
+ # the board's port by its USB device (tools/muse/ports.py); with several of a
+ # kind attached, pass the one's USB serial number (the MAC on native USB) or its
+@@ -41,7 +41,7 @@
+ # ESP-Iris System Update bundle, never esptool (devices/README.md).
+ set -uo pipefail
+ umask 077   # build outputs, logs and images hold the SDK token: private
+-cmd=${1:?build|flash|dir}; board=${2:?k10|s3|s3-gadget|s3-video|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|mosaico-video|aipi|atk-box|atk-box2|box3|c6|c6-206|c6ble|watcher|watcher-gadget|watcher-video|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|stopwatch-video|triviapod|l2|xiao147|cores3|cores3lite|stackchan|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|ostb-echoear-2st|echoear|esp-vocat-1.2|p4lcd35|rorolee|lcd19|smartring-plus|s3lcd35|wg1200|opengnd-sku01}
++cmd=${1:?build|flash|dir}; board=${2:?k10|s3|s3-gadget|s3-video|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|mosaico-video|aipi|atk-box|atk-box2|box3|c6|c6-206|c6ble|watcher|watcher-gadget|watcher-video|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|stopwatch-video|triviapod|l2|xiao147|cores3|cores3lite|stackchan|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|ostb-echoear-2st|echoear|esp-vocat-1.2|p4lcd35|rorolee|lcd19|lcd183|smartring-plus|s3lcd35|wg1200|opengnd-sku01}
+ root=$(cd "$(dirname "$0")/../.." && pwd)
+ case $board in
+     s3)      profile=waveshare-s3-175c;    target=esp32s3 ;;
+@@ -102,6 +102,7 @@ case $board in
+     rorolee) profile=deotaland-rorolee;    target=esp32s3 ;;
+     smartring-plus) profile=viewe-smartring-plus; target=esp32s3 ;;
+     lcd19)   profile=waveshare-s3-lcd19;   target=esp32s3 ;;
++    lcd183)  profile=waveshare-s3-lcd183;  target=esp32s3 ;;
+     s3lcd35) profile=waveshare-s3-lcd-35;  target=esp32s3 ;;
+     wg1200)  profile=wxm-wg1200;           target=esp32s3; wg1200_dualboot=1 ;;
+     # Its CH9102 USB-UART bridge drops out above 230400 baud.
+diff --git a/esp32/tools/muse/ports.py b/esp32/tools/muse/ports.py
+index 22e82b7..de7b09e 100755
+--- a/esp32/tools/muse/ports.py
++++ b/esp32/tools/muse/ports.py
+@@ -97,6 +97,7 @@ USB = {
+     "rorolee": USJ,
+     "smartring-plus": USJ,
+     "lcd19": USJ,
++    "lcd183": USJ,
+     "s3lcd35": USJ,
+     "wg1200": (USJ, CH340_7523),   # onboard USB 2.0 hub exposes both USB Serial/JTAG and CH340
+     "watcher": CH342,   # the ESP32-S3 on the second port; the Himax camera chip is on the first
+@@ -108,7 +109,7 @@ USB = {
+ }
+ # Boards whose console takes Muse's serial commands (tools/muse/chat.py). The
+ # Watcher reads them on its CH342 port with MUSE_CONSOLE_UART.
+-COMMANDS = ("k10", "s3", "s3-gadget", "s3-video", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "c6", "c6-206", "c6ble", "sticks3", "watcher", "watcher-gadget", "watcher-video", "plus2", "cardputer-adv", "atoms3", "stopwatch", "stopwatch-video", "triviapod", "l2", "xiao147", "cores3", "cores3lite", "stackchan", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "ai-passport", "ostb-echoear-2st", "esp-vocat-1.2", "echoear", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35", "wg1200", "opengnd-sku01")
++COMMANDS = ("k10", "s3", "s3-gadget", "s3-video", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "c6", "c6-206", "c6ble", "sticks3", "watcher", "watcher-gadget", "watcher-video", "plus2", "cardputer-adv", "atoms3", "stopwatch", "stopwatch-video", "triviapod", "l2", "xiao147", "cores3", "cores3lite", "stackchan", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "ai-passport", "ostb-echoear-2st", "esp-vocat-1.2", "echoear", "p4lcd35", "rorolee", "lcd19", "lcd183", "smartring-plus", "s3lcd35", "wg1200", "opengnd-sku01")
+ # Bridges that drop bytes when a whole packet arrives at once, so writes to them
+ # go 64 bytes at a time at the line rate (paced_esptool.py, chat.Board.write).
+ PACED = (CH342,)
