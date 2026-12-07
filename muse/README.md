@@ -32,11 +32,18 @@ avatares propios y que git ignora allá; acá sí se guarda).
   `tools/llama_sprite_192.txt`. `tools/gen_llama_sprite.py` lo convierte en
   `avatar/llama_sprite.inc`. La versión crema anterior quedó en
   `tools/llama_crema_192.txt`.
-- **Animación, en `avatar/muse_pixel.c`:**
-  - respira y salta cuando la tocás;
-  - parpadea y cierra los ojos al dormir;
-  - abre la boca con la voz;
-  - suelta partículas del color de cada estado.
+- **Animación, en `avatar/muse_pixel.c`.** No mueve el dibujo entero: cada
+  parte (cabeza y cuello, orejas, cola, patas y cuerpo) se corre por separado
+  con un desplazamiento suave, así el cuello se dobla en vez de cortarse.
+  - **En reposo:** respira y cada tanto hace un gesto: mira alrededor, mueve
+    la cola, sacude una oreja, da un saltito o se estira.
+  - **Escuchando:** se inclina hacia adelante con las orejas paradas.
+  - **Pensando:** mira para arriba y balancea la cabeza.
+  - **Hablando:** asiente con la voz y abre la boca.
+  - **Error:** niega con la cabeza.
+  - **Apagada:** cabeza gacha, orejas caídas y respiración lenta.
+  - **Al tocarla:** salta, aplastándose y estirándose.
+  - Además parpadea y suelta partículas del color de cada estado.
 - **Pelajes y accesorios, en `avatar/llama_looks.inc`:**
   - Pelajes: caramelo, nieve, chocolate, plata, rosa, menta y lavanda.
   - Accesorios: gorro de fiesta, corona, moño, flor, anteojos de sol y
