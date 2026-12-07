@@ -4,7 +4,7 @@
 
 El SDK de Meta (`facebookincubator/muse-gadget-sdk`) **no se copia** en este
 repo. `setup.sh` lo clona en el commit de `UPSTREAM`, copia encima el árbol
-`esp32/` de esta carpeta (los dos archivos nuevos) y aplica los parches de
+`esp32/` de esta carpeta (la placa y el avatar) y aplica los parches de
 `patches/`. La copia queda en `muse/muse-gadget-sdk/`, que git ignora.
 
 Así el repo guarda solo lo nuestro y es fácil pasar a una versión nueva del
@@ -56,6 +56,9 @@ avatares propios y que git ignora allá; acá sí se guarda).
   LLAMA_LOOK=5 MUSE_SIM_BOARD=lcd183 build/muse_simulator
   ```
 
+- **Demo animada.** `tools/demo_simulador.py` graba una demo en MP4 y GIF
+  con el simulador (`docs/img/llama_demo.gif`). Usa la línea de escenario
+  `shot=ARCHIVO`, que agrega el parche `0002`.
 - **Redibujo parcial.** El renderer implementa `muse_pixel_cell_rgb565`: le
   da a la interfaz una firma por celda para que redibuje justo lo que
   cambió. Sin eso quedaban restos en pantalla.
@@ -92,11 +95,11 @@ Muse no los usa todavía.
 
 Verificado:
 
-- `setup.sh` clona el SDK, copia los archivos y aplica el parche sin errores.
+- `setup.sh` clona el SDK, copia los archivos y aplica los parches sin errores.
 - Las pruebas de host del SDK que tocan el registro de placas, la tabla de
   particiones, el flasheo y las herramientas (190 pruebas, todas pasan). La
   suite completa tarda más de 15 minutos y no se corrió entera.
-- La interfaz se ve bien a 240×284 en el simulador del SDK. El parche agrega
+- La interfaz se ve bien a 240×284 en el simulador del SDK. El parche 0001 agrega
   el perfil `lcd183` al simulador:
 
   ```bash

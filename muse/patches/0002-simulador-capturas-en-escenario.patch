@@ -1,0 +1,22 @@
+diff --git a/esp32/simulator/src/main.c b/esp32/simulator/src/main.c
+index b6d4ad1..1d403b3 100644
+--- a/esp32/simulator/src/main.c
++++ b/esp32/simulator/src/main.c
+@@ -88,6 +88,7 @@ static void usage(FILE *out, const char *argv0)
+             "  paired=true|false  link=boot|unpaired|pairing|confirm|connecting|online|offline|error\n"
+             "  ble_name=MuseGadget-M5SW-43A0E4 (the advertised name)\n"
+             "  speaker=true|false brightness=10..100 advance=MILLISECONDS\n"
++            "  shot=FILE.ppm      (a screenshot at this point of the scenario)\n"
+             "  image=RRGGBB|hide  (a test picture drawn through muse_ui_image_*)\n"
+             "  bench.out=true|false (the bench switch on for the central: \"Bench\" in the top row)\n"
+             "  talk=both|screen|button (Settings > Talk)\n"
+@@ -1097,6 +1098,9 @@ static bool apply_setting(const char *key, const char *value, bool real_time)
+         }
+         return true;
+     }
++    if (!strcmp(key, "shot") && value[0]) {   /* shot=FILE.ppm: a screenshot now, mid-scenario */
++        return write_snapshot(value);
++    }
+     if (!strcmp(key, "advance") && parse_long(value, 0, 3600000, &number)) {
+         render_for((uint32_t)number, real_time);
+         return true;
