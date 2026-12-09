@@ -110,7 +110,7 @@ static int s_size = 192;
 static int s_style = LLAMA_STYLE;
 
 static int s_look = 0;
-static int s_model = 0;         /* 0: la llama clasica, 1: la nueva (dibujo de Higgsfield) */
+static int s_model = 1;         /* 0: la llama clasica, 1: la nueva (dibujo de Higgsfield), la de fabrica */
 static int s_skin = 0;
 static uint32_t s_accs = 0;
 static float s_look_t = -10;    /* cuando cambio el look, para el destello */
