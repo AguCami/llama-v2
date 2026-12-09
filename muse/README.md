@@ -177,6 +177,14 @@ Verificado:
   prueba y la validación con los tipos de la biblioteca oficial `google-genai`.
   `llama_voice.c` y `llama_gemini.c` compilan sin avisos contra los
   encabezados reales del SDK.
+- La voz de Gemini contra el servicio real, desde la PC, con una clave del plan
+  gratuito. Se mandaron los mensajes exactos que arma el firmware: el setup,
+  el inicio y el fin del habla, y la pregunta grabada a 16 kHz. Gemini:
+  - entendió «Hola llama, ¿qué hora es? Y ponete la corona»;
+  - llamó a `fecha_y_hora` y a `cambiar_look` con el look 3, que es el
+    correcto (nieve con corona);
+  - contestó con voz en rioplatense.
+  La respuesta se decodificó con `gp_parse` y `gp_resample_24_16` del firmware.
 
 **Sin verificar.** No hubo ESP-IDF para compilar ni placa para probar:
 
