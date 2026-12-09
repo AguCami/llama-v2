@@ -42,6 +42,7 @@
 
 #include "muse_state.h"
 #include "llama_looks.inc"
+#include "llama_nueva.inc"
 
 #ifdef ESP_PLATFORM
 #include "nvs.h"
@@ -78,7 +79,8 @@ enum {
     P_ACC1,
     P_ACC2,
     P_ACC3,                      /* ... a oscuro */
-    P_COUNT,
+    P_N0,                        /* la llama nueva (llama_nueva.inc) */
+    P_COUNT = P_N0 + NUEVA_NCOLORS,
 };
 
 /* Los colores de la bufanda en la tabla de accesorios. */
@@ -108,6 +110,7 @@ static int s_size = 192;
 static int s_style = LLAMA_STYLE;
 
 static int s_look = 0;
+static int s_model = 0;         /* 0: la llama clasica, 1: la nueva (dibujo de Higgsfield) */
 static int s_skin = 0;
 static uint32_t s_accs = 0;
 static float s_look_t = -10;    /* cuando cambio el look, para el destello */
@@ -186,6 +189,8 @@ static void set_color(int i, uint32_t rgb, float dim)
     s_dim[i] = to565(scale_rgb(rgb, dim * 0.78f));
 }
 
+static void nueva_palette(float k);
+
 static void build_palette(muse_mode_t mode, bool dim)
 {
     float k = dim ? 0.55f : 1.0f;
@@ -219,6 +224,7 @@ static void build_palette(muse_mode_t mode, bool dim)
     s_char_idx['O'] = P_OUT;
     s_char_idx['B'] = P_BLUSH;
     s_char_idx['H'] = P_TONGUE;
+    nueva_palette(k);
     uint32_t acc = ACCENT[mode];
     set_color(P_ACC0, mix_rgb(acc, 0xffffff, 0.55f), 1.0f);
     set_color(P_ACC1, acc, 1.0f);
@@ -711,6 +717,8 @@ static void draw_llama(void)
     }
 }
 
+#include "llama_nueva_draw.inc"
+
 /* ---- particulas ------------------------------------------------------------ */
 
 static void add_part(float x, float y, float r, uint8_t c, uint8_t kind)
@@ -1058,6 +1066,10 @@ static void load_look(void)
             s_skin = skin % LLAMA_NSKINS;
             s_accs = accs;
         }
+        uint8_t model;
+        if (nvs_get_u8(h, "model", &model) == ESP_OK) {
+            s_model = model ? 1 : 0;
+        }
         nvs_close(h);
     }
 #endif
@@ -1071,6 +1083,9 @@ static void load_look(void)
     }
     if ((e = getenv("LLAMA_ACC")) && *e) {
         s_accs = (uint32_t)strtoul(e, NULL, 0);
+    }
+    if ((e = getenv("LLAMA_MODEL")) && *e) {
+        s_model = atoi(e) ? 1 : 0;
     }
     if ((e = getenv("LLAMA_STYLE")) && *e >= '0' && *e <= '2') {
         s_style = *e - '0';
@@ -1086,6 +1101,7 @@ static void save_look(void)
         nvs_set_u8(h, "look", (uint8_t)s_look);
         nvs_set_u8(h, "skin", (uint8_t)s_skin);
         nvs_set_u32(h, "accs", s_accs);
+        nvs_set_u8(h, "model", (uint8_t)s_model);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -1192,7 +1208,11 @@ void muse_pixel_render(const muse_pose_t *mp)
     f.build = mode == MUSE_MODE_BOOT ? (mt < 1.0f ? mt / 1.0f : 1) : 1;
 
     animate(mp, mode, mt);
-    draw_llama();
+    if (s_model == 1) {
+        draw_nueva();
+    } else {
+        draw_llama();
+    }
     place_particles(mp);
     draw_particles();
 }

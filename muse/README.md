@@ -199,6 +199,13 @@ Verificado:
   (parche `0004`): el mouse es el dedo y los botones de al lado cambian el
   estado. Se regenera con `tools/simulador_web.sh`, con Emscripten activado.
 
+- **Dos llamas para elegir** en la rueda (solapa «Llama»): la clásica, dibujada
+  por partes, y la nueva, un dibujo de Higgsfield
+  (`tools/arte/llama_nueva_fuente.png`) pasado a la grilla de 64×64 con
+  `tools/gen_llama_nueva.py`. La nueva se anima en dos pedazos (cabeza y
+  cuerpo), con ojos y boca propios (`avatar/llama_nueva_draw.inc`), y usa los
+  mismos pelajes y accesorios.
+
 **Sin verificar.** No hubo placa para probar:
 
 1. **Arranque.** El firmware compila, pero nunca corrió. En QEMU se reinicia

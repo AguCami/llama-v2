@@ -76,27 +76,65 @@ static lv_obj_t *wheel_sprite(lv_obj_t *parent, const char *rows, int w, int h, 
     return cv;
 }
 
-static lv_obj_t *s_wbtn, *s_wov, *s_wtab[2];
+static lv_obj_t *s_wbtn, *s_wov, *s_wtab[3];
 static lv_obj_t *s_witem[LLAMA_NSKINS > LLAMA_NACCS ? LLAMA_NSKINS : LLAMA_NACCS];
-static int s_wcat;          /* 0: pelaje, 1: accesorios */
+static int s_wcat;          /* 0: pelaje, 1: accesorios, 2: cual llama */
+#define WHEEL_NMODELS 2
+
+/* La cabeza de cada llama, como se ve ahora (pelaje y accesorios): se la
+ * dibuja en la grilla y se toma una celda de cada dos. El proximo cuadro
+ * vuelve a dibujar la de verdad. */
+static lv_obj_t *wheel_model_thumb(lv_obj_t *parent, int model)
+{
+    const int W = 18, H = 18, x0 = 14, y0 = model ? 7 : 0;
+    lv_draw_buf_t *buf = lv_draw_buf_create(W * 2, H * 2, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!buf) {
+        return NULL;
+    }
+    if (model) {
+        draw_nueva();
+    } else {
+        draw_llama();
+    }
+    lv_obj_t *cv = lv_canvas_create(parent);
+    lv_canvas_set_draw_buf(cv, buf);
+    lv_canvas_fill_bg(cv, lv_color_black(), LV_OPA_TRANSP);
+    for (int y = 0; y < H; y++) {
+        for (int x = 0; x < W; x++) {
+            uint8_t c = s_grid[(y0 + y * 2) * G + x0 + x * 2];
+            if (!c) {
+                continue;
+            }
+            uint16_t v = s_pal[c];
+            lv_color_t col = lv_color_make((v >> 11 & 31) << 3, (v >> 5 & 63) << 2, (v & 31) << 3);
+            for (int j = 0; j < 2; j++) {
+                for (int i = 0; i < 2; i++) {
+                    lv_canvas_set_px(cv, x * 2 + i, y * 2 + j, col, LV_OPA_COVER);
+                }
+            }
+        }
+    }
+    lv_obj_remove_flag(cv, LV_OBJ_FLAG_CLICKABLE);
+    return cv;
+}
 
 static void wheel_style(void)
 {
-    for (int c = 0; c < 2; c++) {
+    for (int c = 0; c < 3; c++) {
         bool on = c == s_wcat;
         lv_obj_set_style_bg_color(s_wtab[c], lv_color_hex(on ? 0xe8b98a : 0x2f2a3a), 0);
         lv_obj_set_style_text_color(lv_obj_get_child(s_wtab[c], 0), lv_color_hex(on ? 0x2a1f14 : 0xc9c0d6), 0);
     }
-    int n = s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
+    int n = s_wcat == 2 ? WHEEL_NMODELS : s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
     for (int i = 0; i < n; i++) {
-        bool on = s_wcat ? (s_accs & LLAMA_ACCS[i].bit) != 0 : i == s_skin;
+        bool on = s_wcat == 2 ? i == s_model : s_wcat ? (s_accs & LLAMA_ACCS[i].bit) != 0 : i == s_skin;
         lv_obj_t *o = s_witem[i];
         lv_obj_set_style_border_width(o, on ? 3 : 2, 0);
         lv_obj_set_style_border_color(o, lv_color_hex(on ? 0xffffff : 0x4a4258), 0);
-        if (s_wcat) {
+        if (s_wcat) {   /* accesorios y llamas: fondo oscuro, mas claro si esta puesto */
             lv_obj_set_style_bg_color(o, lv_color_hex(on ? 0x5a4f6e : 0x241f2c), 0);
         }
-        int d = on ? WHEEL_ITEM + 4 : WHEEL_ITEM;
+        int d = (on ? WHEEL_ITEM + 4 : WHEEL_ITEM) + (s_wcat == 2 ? 14 : 0);
         lv_obj_set_size(o, d, d);
     }
 }
@@ -104,7 +142,9 @@ static void wheel_style(void)
 static void wheel_item_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (s_wcat) {
+    if (s_wcat == 2) {
+        s_model = i;
+    } else if (s_wcat) {
         s_accs ^= LLAMA_ACCS[i].bit;
     } else {
         s_skin = i;
@@ -131,9 +171,9 @@ static void wheel_fill(void)
             s_witem[i] = NULL;
         }
     }
-    int n = s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
+    int n = s_wcat == 2 ? WHEEL_NMODELS : s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
     for (int i = 0; i < n; i++) {
-        float a = -PI / 2 + TAU * i / n;
+        float a = s_wcat == 2 ? PI * (i ? 0.0f : 1.0f) : -PI / 2 + TAU * i / n;   /* las llamas, a los costados */
         lv_obj_t *o = lv_obj_create(s_wov);
         lv_obj_remove_style_all(o);
         lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
@@ -146,7 +186,13 @@ static void wheel_fill(void)
         lv_obj_align(o, LV_ALIGN_CENTER, (int)lroundf(WHEEL_R * cosf(a)),
                      WHEEL_CY + (int)lroundf(WHEEL_R * sinf(a)));
         lv_obj_add_event_cb(o, wheel_item_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        if (s_wcat) {
+        if (s_wcat == 2) {
+            lv_obj_set_size(o, WHEEL_ITEM + 14, WHEEL_ITEM + 14);
+            lv_obj_t *th = wheel_model_thumb(o, i);
+            if (th) {
+                lv_obj_center(th);
+            }
+        } else if (s_wcat) {
             const llama_acc_t *acc = &LLAMA_ACCS[i];
             const char *rows = acc->rows;
             int w = acc->w, h = acc->h;
@@ -191,7 +237,7 @@ static lv_obj_t *wheel_tab(lv_obj_t *parent, const char *text, int c)
     lv_obj_remove_style_all(b);
     lv_obj_set_style_radius(b, 9, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(b, 9, 0);
+    lv_obj_set_style_pad_hor(b, 6, 0);
     lv_obj_set_style_pad_ver(b, 4, 0);
     lv_obj_set_size(b, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
@@ -228,8 +274,9 @@ static void wheel_open(lv_obj_t *face)
     lv_obj_remove_style_all(tabs);
     lv_obj_set_size(tabs, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(tabs, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(tabs, 6, 0);
+    lv_obj_set_style_pad_column(tabs, 4, 0);
     lv_obj_align(tabs, LV_ALIGN_TOP_MID, 0, 8);
+    s_wtab[2] = wheel_tab(tabs, "Llama", 2);
     s_wtab[0] = wheel_tab(tabs, "Pelaje", 0);
     s_wtab[1] = wheel_tab(tabs, "Accesorios", 1);
     wheel_fill();
