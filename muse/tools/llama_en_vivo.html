@@ -127,7 +127,8 @@ function play(data) {
   for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2*i) | (bin.charCodeAt(2*i+1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; }
   const buf = outCtx.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
   const src = outCtx.createBufferSource(); src.buffer = buf; src.connect(outCtx.destination);
-  playAt = Math.max(playAt, outCtx.currentTime + 0.05); src.start(playAt); playAt += buf.duration;
+  /* Si se vacio, arranca 200 ms despues, como el firmware: colchon para la red. */
+  if (playAt < outCtx.currentTime + 0.02) playAt = outCtx.currentTime + 0.2; src.start(playAt); playAt += buf.duration;
   playing.push(src); src.onended = () => playing = playing.filter(s => s !== src);
 }
 function stopPlay() { playing.forEach(s => { try { s.stop(); } catch {} }); playing = []; playAt = 0; }

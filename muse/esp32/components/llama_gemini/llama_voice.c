@@ -19,6 +19,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
@@ -803,7 +804,16 @@ esp_err_t llama_voice_start(void *queue)
 bool llama_voice_console(const char *line)
 {
     if (!strncmp(line, "gemini.key=", 11)) {
-        const char *k = line + 11;
+        /* Solo lo que puede tener una clave: se van espacios, comillas y saltos
+         * de linea que vengan pegados con ella. */
+        char k[sizeof s_key];
+        size_t n = 0;
+        for (const char *p = line + 11; *p && n < sizeof k - 1; p++) {
+            if (isalnum((unsigned char)*p) || *p == '.' || *p == '_' || *p == '-') {
+                k[n++] = *p;
+            }
+        }
+        k[n] = 0;
         nvs_handle_t h;
         if (nvs_open("llama", NVS_READWRITE, &h) == ESP_OK) {
             if (*k) {
