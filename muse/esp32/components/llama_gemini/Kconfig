@@ -27,9 +27,9 @@ menu "Llama: voz con Gemini"
     config LLAMA_GEMINI_VOICE
         string "Voz"
         depends on LLAMA_GEMINI
-        default "Leda"
+        default "Aoede"
         help
-            Una de las voces de Gemini. Femeninas: Leda (joven), Aoede, Kore,
+            Una de las voces de Gemini. Femeninas: Aoede (suave), Leda (joven), Kore,
             Zephyr. Masculinas: Puck, Charon, Fenrir, Orus...
 
     config LLAMA_TZ

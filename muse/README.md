@@ -100,7 +100,7 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
 - **Personalidad:** una llamita cordobesa, chica joven con tonada, con respuestas
   cortas para el parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
 - **Modelo y voz:** `CONFIG_LLAMA_GEMINI_MODEL`
-  (`gemini-3.1-flash-live-preview`) y `CONFIG_LLAMA_GEMINI_VOICE` (`Leda`, voz de chica joven).
+  (`gemini-3.1-flash-live-preview`) y `CONFIG_LLAMA_GEMINI_VOICE` (`Aoede`, voz de chica).
 - **Cómo funciona por dentro:**
   - El parche `0003` agrega `muse_app_set_voice()` al SDK, para que otra voz
     tome los eventos del botón en lugar de `muse_voice.c`. En `main.c`, con
