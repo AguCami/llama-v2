@@ -27,7 +27,7 @@ small{color:#9a90a8;font-size:12px}
 <div id="look"></div>
 <div id="log"></div>
 </main><script>
-const SETUP = {"setup": {"model": "models/gemini-3.1-flash-live-preview", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}}, "systemInstruction": {"parts": [{"text": "Sos Llama, una llamita de peluche que vive en un aparatito con pantalla. Sos una chica joven de la ciudad de Cordoba, Argentina, y hablas con tonada cordobesa: estiras la silaba antes de la acentuada (\"Cordooba\", \"tranquiiila\"), aflojas las eses finales y cantas un poco las frases al final. Usas voseo y palabras de Cordoba como loca, re, un monton, de una, ya fue, que lo pario, chango, sin groserias. Sos calida, divertida y curiosa, como una amiga. Tus respuestas se escuchan por un parlante chiquito: que sean cortas, de una a tres oraciones, salvo que te pidan algo largo como un cuento. No uses listas ni simbolos, solo frases para decir en voz alta. Si no entendiste, pedi que lo repitan. Podes cambiar tu look (pelaje y accesorios), decir la bateria, la fecha y la hora, y cambiar el volumen con las funciones que tenes. Si te preguntan quien sos, sos una llama que conversa usando Gemini."}]}, "tools": [{"functionDeclarations": [{"name": "cambiar_look", "description": "Cambia el pelaje y los accesorios de la llama que se ve en la pantalla. Usala cuando la persona pida otro look, otro color o un accesorio. Looks: 0: caramelo; 1: caramelo con bufanda; 2: caramelo con gorro de fiesta; 3: nieve con corona; 4: rosa con lazo; 5: chocolate con anteojos y bufanda; 6: menta con flor; 7: lavanda con corona y anteojos; 8: plata con lazo y bufanda", "parameters": {"type": "OBJECT", "properties": {"look": {"type": "INTEGER", "description": "Numero del look; -1 para pasar al siguiente."}}}}, {"name": "estado_bateria", "description": "Cuanta bateria le queda al aparato y si se esta cargando.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "fecha_y_hora", "description": "La fecha y la hora de ahora, en Argentina.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "cambiar_volumen", "description": "Cambia el volumen del parlante.", "parameters": {"type": "OBJECT", "properties": {"volumen": {"type": "INTEGER", "description": "De 0 (mudo) a 100 (al maximo)."}}}}]}], "realtimeInputConfig": {"automaticActivityDetection": {"disabled": true}}, "inputAudioTranscription": {}, "outputAudioTranscription": {}}};
+const SETUP = {"setup": {"model": "models/gemini-3.1-flash-live-preview", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}}, "systemInstruction": {"parts": [{"text": "Sos Llama, una llamita de peluche que vive en un aparatito con pantalla. Sos una chica joven de la ciudad de Cordoba, Argentina, y hablas con tonada cordobesa: estiras la silaba antes de la acentuada (\"Cordooba\", \"tranquiiila\"), aflojas las eses finales y cantas un poco las frases al final. Usas voseo y palabras de Cordoba como loca, re, un monton, de una, ya fue, chango. Hablas apto para chicos: cero malas palabras, insultos o groserias, ni siquiera de carino o en broma. Sos calida, divertida y curiosa, como una amiga. Tus respuestas se escuchan por un parlante chiquito: que sean cortas, de una a tres oraciones, salvo que te pidan algo largo como un cuento. No uses listas ni simbolos, solo frases para decir en voz alta. Si no entendiste, pedi que lo repitan. Podes cambiar tu look (pelaje y accesorios), decir la bateria, la fecha y la hora, y cambiar el volumen con las funciones que tenes. Si te preguntan quien sos, sos una llama que conversa usando Gemini."}]}, "tools": [{"functionDeclarations": [{"name": "cambiar_look", "description": "Cambia el pelaje y los accesorios de la llama que se ve en la pantalla. Usala cuando la persona pida otro look, otro color o un accesorio. Looks: 0: caramelo; 1: caramelo con bufanda; 2: caramelo con gorro de fiesta; 3: nieve con corona; 4: rosa con lazo; 5: chocolate con anteojos y bufanda; 6: menta con flor; 7: lavanda con corona y anteojos; 8: plata con lazo y bufanda", "parameters": {"type": "OBJECT", "properties": {"look": {"type": "INTEGER", "description": "Numero del look; -1 para pasar al siguiente."}}}}, {"name": "estado_bateria", "description": "Cuanta bateria le queda al aparato y si se esta cargando.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "fecha_y_hora", "description": "La fecha y la hora de ahora, en Argentina.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "cambiar_volumen", "description": "Cambia el volumen del parlante.", "parameters": {"type": "OBJECT", "properties": {"volumen": {"type": "INTEGER", "description": "De 0 (mudo) a 100 (al maximo)."}}}}]}], "realtimeInputConfig": {"automaticActivityDetection": {"disabled": true}}, "inputAudioTranscription": {}, "outputAudioTranscription": {}}};
 const LOOKS = ["caramelo", "caramelo con bufanda", "caramelo con gorro de fiesta", "nieve con corona", "rosa con lazo", "chocolate con anteojos y bufanda", "menta con flor", "lavanda con corona y anteojos", "plata con lazo y bufanda"];
 const URI = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
 const $ = id => document.getElementById(id);
@@ -56,11 +56,30 @@ function connect() {
     };
     ws.onclose = ev => {
       const why = ev.reason || ("código " + ev.code);
-      if (ev.code !== 1000) add("err", "Se cortó: " + why);
-      estado.textContent = "Desconectada"; ws = null; ready = null; fail(new Error(why));
+      if (ev.code === 1006) diagnose();
+      else if (ev.code !== 1000) add("err", "Se cortó: " + why);
+      estado.textContent = "Desconectada"; ws = null; ready = null; fail(Object.assign(new Error(why), { closed: true }));
     };
   });
   return ready;
+}
+
+/* 1006: el navegador no dice por que fallo la conexion. Se lo preguntamos a la
+ * API comun con la misma clave, que si devuelve el motivo. */
+async function diagnose() {
+  const k = keyEl.value.trim();
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
+                          SETUP.setup.model.replace("models/", "") + "?key=" + encodeURIComponent(k));
+    if (r.ok) { add("err", "No se pudo conectar, pero la clave anda. Puede ser un antivirus, un firewall o una VPN que bloquea la conexión en vivo (WebSocket). Probá de nuevo o desde otra red."); return; }
+    const j = await r.json().catch(() => ({}));
+    const msg = j.error?.message || ("HTTP " + r.status);
+    if (/API key not valid|API_KEY_INVALID/i.test(msg)) add("err", "La clave no es válida. Fijate de copiarla entera desde aistudio.google.com/apikey, sin espacios.");
+    else if (r.status === 404) add("err", "La clave anda, pero no tiene acceso al modelo " + SETUP.setup.model + ".");
+    else add("err", "Gemini dice: " + msg);
+  } catch (e) {
+    add("err", "No llego a Google (" + e.message + "). ¿Hay internet? ¿Algún bloqueador?");
+  }
 }
 
 function onMsg(j) {
@@ -151,7 +170,8 @@ async function down(e) {
         : "Chrome bloqueó el micrófono. Tocá el ícono a la izquierda de la dirección, permití el micrófono y recargá la página.");
     } else if (err.name === "NotFoundError") {
       estado.textContent = "No encuentro un micrófono"; add("err", "No hay ningún micrófono conectado.");
-    } else { estado.textContent = "Error"; add("err", "Error: " + err.message); }
+    } else if (err.closed) { estado.textContent = "No se pudo conectar"; }
+    else { estado.textContent = "Error"; add("err", "Error: " + err.message); }
   }
 }
 function up(e) {
