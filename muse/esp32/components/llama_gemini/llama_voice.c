@@ -99,8 +99,10 @@ static gp_resampler_t s_rs;
 static int16_t s_rs_out[4096];
 
 /* Subtitulos de la respuesta. */
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
 static uint16_t s_reply_id;
 static uint16_t s_char_off;
+#endif
 static atomic_bool s_subs_on;
 static char s_heard[96];                /* lo que entendio, para mostrarlo mientras piensa */
 

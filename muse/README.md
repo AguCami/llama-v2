@@ -186,11 +186,19 @@ Verificado:
   - contestó con voz en rioplatense.
   La respuesta se decodificó con `gp_parse` y `gp_resample_24_16` del firmware.
 
-**Sin verificar.** No hubo ESP-IDF para compilar ni placa para probar:
+- El firmware compila con ESP-IDF v6.0.3 para `lcd183`, sin avisos: 2,3 MB, en
+  una partición de 4 MB.
+- `tools/llama_en_vivo.html`: abrila en Chrome para hablarle a la llama en vivo
+  con el micrófono de la PC. Manda los mismos mensajes que el firmware: el
+  setup, generado con `gp_setup_json`, sale de las `INSTRUCTIONS` de
+  `llama_voice.c`. Si las cambiás, hay que regenerarlo. La clave se escribe en
+  la página y queda en el navegador.
 
-1. **Compilación.** No se compiló: en el entorno donde se hizo el port no
-   había ESP-IDF v6.0.3 y el registro de componentes de Espressif estaba
-   bloqueado. Si falla, pasá el error y se corrige.
+**Sin verificar.** No hubo placa para probar:
+
+1. **Arranque.** El firmware compila, pero nunca corrió. En QEMU se reinicia
+   antes de cargar el programa, probablemente porque no emula la PSRAM octal
+   de la placa.
 2. **Pantalla:**
    - El BSP de Waveshare no corre la imagen (gap 0, 0), y el port hace lo mismo.
    - Si ves una franja de basura arriba o abajo, probá

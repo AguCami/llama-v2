@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Llama: hablar en vivo</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#1d1a24;color:#f3eee6;margin:0;display:flex;justify-content:center}
+main{max-width:460px;width:100%;padding:20px;box-sizing:border-box}
+h1{font-size:22px;margin:4px 0 14px}
+label{font-size:14px;color:#c9c0d6}
+input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #4a4258;background:#2a2533;color:#fff;font-size:15px;margin:6px 0 4px}
+small{color:#9a90a8;font-size:12px}
+#ptt{display:block;width:180px;height:180px;margin:26px auto 12px;border-radius:50%;border:0;font-size:18px;font-weight:600;
+ background:#e8b98a;color:#3a2a1c;box-shadow:0 6px 0 #a87b50;touch-action:none;user-select:none;-webkit-user-select:none}
+#ptt.on{background:#f08a6c;box-shadow:0 2px 0 #a8503a;transform:translateY(4px)}
+#ptt:disabled{opacity:.5}
+#estado{text-align:center;min-height:22px;color:#c9c0d6}
+#log{margin-top:16px;font-size:15px;line-height:1.45}
+.yo{color:#9ad1ff;margin:8px 0}.ella{color:#ffe0b8;margin:8px 0}.fn{color:#9be39b;font-size:13px;margin:4px 0}.err{color:#ff8f8f}
+#look{text-align:center;font-size:14px;color:#ffe0b8;margin-top:4px}
+</style></head><body><main>
+<h1>🦙 Hablale a la llama</h1>
+<label>Clave de Gemini (queda guardada solo en este navegador)</label>
+<input id="key" type="password" autocomplete="off" placeholder="pegá tu clave de aistudio.google.com">
+<small>Mantené apretado el botón, hablá y soltá. Igual que con la placa.</small>
+<button id="ptt" disabled>Mantené<br>apretado</button>
+<div id="estado">Poné la clave para empezar</div>
+<div id="look"></div>
+<div id="log"></div>
+</main><script>
+const SETUP = {"setup": {"model": "models/gemini-3.1-flash-live-preview", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}}, "systemInstruction": {"parts": [{"text": "Sos Llama, una llamita de peluche que vive en un aparatito con pantalla. Sos una chica joven de la ciudad de Cordoba, Argentina, y hablas con tonada cordobesa: estiras la silaba antes de la acentuada (\"Cordooba\", \"tranquiiila\"), aflojas las eses finales y cantas un poco las frases al final. Usas voseo y palabras de Cordoba como loca, re, un monton, de una, ya fue, que lo pario, chango, sin groserias. Sos calida, divertida y curiosa, como una amiga. Tus respuestas se escuchan por un parlante chiquito: que sean cortas, de una a tres oraciones, salvo que te pidan algo largo como un cuento. No uses listas ni simbolos, solo frases para decir en voz alta. Si no entendiste, pedi que lo repitan. Podes cambiar tu look (pelaje y accesorios), decir la bateria, la fecha y la hora, y cambiar el volumen con las funciones que tenes. Si te preguntan quien sos, sos una llama que conversa usando Gemini."}]}, "tools": [{"functionDeclarations": [{"name": "cambiar_look", "description": "Cambia el pelaje y los accesorios de la llama que se ve en la pantalla. Usala cuando la persona pida otro look, otro color o un accesorio. Looks: 0: caramelo; 1: caramelo con bufanda; 2: caramelo con gorro de fiesta; 3: nieve con corona; 4: rosa con lazo; 5: chocolate con anteojos y bufanda; 6: menta con flor; 7: lavanda con corona y anteojos; 8: plata con lazo y bufanda", "parameters": {"type": "OBJECT", "properties": {"look": {"type": "INTEGER", "description": "Numero del look; -1 para pasar al siguiente."}}}}, {"name": "estado_bateria", "description": "Cuanta bateria le queda al aparato y si se esta cargando.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "fecha_y_hora", "description": "La fecha y la hora de ahora, en Argentina.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "cambiar_volumen", "description": "Cambia el volumen del parlante.", "parameters": {"type": "OBJECT", "properties": {"volumen": {"type": "INTEGER", "description": "De 0 (mudo) a 100 (al maximo)."}}}}]}], "realtimeInputConfig": {"automaticActivityDetection": {"disabled": true}}, "inputAudioTranscription": {}, "outputAudioTranscription": {}}};
+const LOOKS = ["caramelo", "caramelo con bufanda", "caramelo con gorro de fiesta", "nieve con corona", "rosa con lazo", "chocolate con anteojos y bufanda", "menta con flor", "lavanda con corona y anteojos", "plata con lazo y bufanda"];
+const URI = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+const $ = id => document.getElementById(id);
+const keyEl = $("key"), ptt = $("ptt"), estado = $("estado"), log = $("log");
+keyEl.value = localStorage.getItem("gkey") || "";
+const upd = () => { ptt.disabled = !keyEl.value.trim(); if (keyEl.value.trim()) estado.textContent = "Listo"; };
+keyEl.oninput = () => { localStorage.setItem("gkey", keyEl.value.trim()); upd(); }; upd();
+
+let ws = null, ready = null, micCtx, micNode, micStream, talking = false, pending = [];
+let outCtx, playAt = 0, playing = [], yoDiv = null, ellaDiv = null, look = 0, vol = 70;
+
+function add(cls, txt) { const d = document.createElement("div"); d.className = cls; d.textContent = txt; log.append(d); d.scrollIntoView({block:"nearest"}); return d; }
+function b64(buf) { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+
+function connect() {
+  if (ready) return ready;
+  ready = new Promise((ok, fail) => {
+    estado.textContent = "Conectando…";
+    ws = new WebSocket(URI + encodeURIComponent(keyEl.value.trim()));
+    ws.onopen = () => ws.send(JSON.stringify(SETUP));
+    ws.onmessage = async ev => {
+      const t = typeof ev.data === "string" ? ev.data : await ev.data.text();
+      const j = JSON.parse(t);
+      if (j.setupComplete) { estado.textContent = "Conectada"; ok(); }
+      onMsg(j);
+    };
+    ws.onclose = ev => {
+      const why = ev.reason || ("código " + ev.code);
+      if (ev.code !== 1000) add("err", "Se cortó: " + why);
+      estado.textContent = "Desconectada"; ws = null; ready = null; fail(new Error(why));
+    };
+  });
+  return ready;
+}
+
+function onMsg(j) {
+  const sc = j.serverContent;
+  if (sc) {
+    if (sc.inputTranscription?.text) { if (!yoDiv) yoDiv = add("yo", "Vos: "); yoDiv.textContent += sc.inputTranscription.text; }
+    for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) play(p.inlineData.data);
+    if (sc.outputTranscription?.text) { if (!ellaDiv) ellaDiv = add("ella", "Llama: "); ellaDiv.textContent += sc.outputTranscription.text; estado.textContent = "Hablando…"; }
+    if (sc.interrupted) stopPlay();
+    if (sc.turnComplete) { yoDiv = ellaDiv = null; estado.textContent = "Conectada"; }
+  }
+  if (j.toolCall) {
+    const functionResponses = j.toolCall.functionCalls.map(fc => ({ id: fc.id, name: fc.name, response: tool(fc.name, fc.args || {}) }));
+    ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+  }
+  if (j.goAway) add("fn", "(el servidor va a cerrar la sesión pronto)");
+}
+
+function tool(name, a) {
+  let r;
+  if (name === "cambiar_look") { look = Number.isInteger(a.look) ? a.look : (look + 1) % LOOKS.length; r = { ok: true, look: a.look ?? -1 };
+    $("look").textContent = "Look: " + (LOOKS[look] || look); }
+  else if (name === "estado_bateria") r = { porcentaje: 80, cargando: false, enchufada: false };
+  else if (name === "fecha_y_hora") { const d = new Date(), p = n => String(n).padStart(2, "0");
+    r = { fecha_hora: `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`,
+          dia: ["domingo","lunes","martes","miercoles","jueves","viernes","sabado"][d.getDay()] }; }
+  else if (name === "cambiar_volumen") { vol = Math.max(0, Math.min(100, a.volumen ?? vol)); r = { volumen: vol }; }
+  else r = { error: "no conozco esa funcion" };
+  add("fn", "⚙ " + name + "(" + JSON.stringify(a) + ") → " + JSON.stringify(r));
+  return r;
+}
+
+function play(data) {
+  outCtx ??= new AudioContext({ sampleRate: 24000 });
+  const bin = atob(data), n = bin.length >> 1, f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2*i) | (bin.charCodeAt(2*i+1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; }
+  const buf = outCtx.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
+  const src = outCtx.createBufferSource(); src.buffer = buf; src.connect(outCtx.destination);
+  playAt = Math.max(playAt, outCtx.currentTime + 0.05); src.start(playAt); playAt += buf.duration;
+  playing.push(src); src.onended = () => playing = playing.filter(s => s !== src);
+}
+function stopPlay() { playing.forEach(s => { try { s.stop(); } catch {} }); playing = []; playAt = 0; }
+
+async function micStart() {
+  if (!micCtx) {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    micCtx = new AudioContext();
+    /* ScriptProcessor: anda tambien abriendo la pagina como archivo. */
+    micNode = micCtx.createScriptProcessor(4096, 1, 1);
+    const ratio = micCtx.sampleRate / 16000; let acc = 0, out = [];
+    micNode.onaudioprocess = e => {
+      if (!talking) { out = []; return; }
+      const x = e.inputBuffer.getChannelData(0);
+      for (let k = 0; k < x.length; k++) {
+        acc += 1; if (acc < ratio) continue; acc -= ratio;
+        const v = Math.max(-1, Math.min(1, x[k])); out.push(v < 0 ? v * 32768 : v * 32767);
+      }
+      while (out.length >= 1600) {
+        const msg = JSON.stringify({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000",
+          data: b64(Int16Array.from(out.splice(0, 1600)).buffer) } } });
+        if (ws && ws.readyState === 1 && !pending) ws.send(msg); else pending?.push(msg);
+      }
+    };
+    const mute = micCtx.createGain(); mute.gain.value = 0;
+    micNode.connect(mute).connect(micCtx.destination);
+    micCtx.createMediaStreamSource(micStream).connect(micNode);
+  }
+  await micCtx.resume();
+}
+
+async function down(e) {
+  e.preventDefault(); if (talking || ptt.disabled) return;
+  talking = true; ptt.classList.add("on"); stopPlay(); outCtx?.resume();
+  pending = []; estado.textContent = "Te escucho…";
+  try {
+    await micStart();
+    await connect();
+    ws.send(JSON.stringify({ realtimeInput: { activityStart: {} } }));
+    for (const m of pending) ws.send(m);
+    pending = null;
+    if (talking) estado.textContent = "Te escucho…";
+  } catch (err) { add("err", "Error: " + err.message); talking = false; ptt.classList.remove("on"); }
+}
+function up(e) {
+  e.preventDefault(); if (!talking) return;
+  talking = false; ptt.classList.remove("on");
+  const end = () => { ws?.send(JSON.stringify({ realtimeInput: { activityEnd: {} } })); estado.textContent = "Pensando…"; };
+  if (pending) { const t = setInterval(() => { if (!pending) { clearInterval(t); end(); } else if (!ready) clearInterval(t); }, 50); } else end();
+}
+ptt.addEventListener("pointerdown", down);
+ptt.addEventListener("pointerup", up);
+ptt.addEventListener("pointercancel", up);
+ptt.addEventListener("pointerleave", e => { if (talking) up(e); });
+document.addEventListener("keydown", e => { if (e.code === "Space" && e.target !== keyEl && !e.repeat) down(e); });
+document.addEventListener("keyup", e => { if (e.code === "Space" && e.target !== keyEl) up(e); });
+</script></body></html>
