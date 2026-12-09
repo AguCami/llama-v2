@@ -39,4 +39,20 @@ menu "Llama: voz con Gemini"
         help
             ART3 es Argentina (UTC-3, sin horario de verano).
 
+    config LLAMA_OTA_URL
+        string "De donde bajar las actualizaciones (vacio: nunca)"
+        depends on LLAMA_GEMINI
+        default "https://github.com/AguCami/llama-v2/releases/latest/download/llama-lcd183.bin"
+        help
+            El firmware (la app firmada, muse-gadget.bin) de la ultima version
+            publicada. Con Wi-Fi, la llama se fija al rato de conectarse y
+            despues cada LLAMA_OTA_HOURS horas; si es mas nueva que la que
+            tiene (version.txt), la instala cuando nadie la esta usando.
+
+    config LLAMA_OTA_HOURS
+        int "Cada cuantas horas se fija si hay una version nueva"
+        depends on LLAMA_GEMINI
+        range 1 168
+        default 6
+
 endmenu

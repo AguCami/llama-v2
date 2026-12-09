@@ -1,0 +1,26 @@
+--- a/esp32/components/muse/muse_settings_ui.c	2026-12-09 19:52:02.503430924 +0000
++++ b/esp32/components/muse/muse_settings_ui.c	2026-12-09 19:52:02.504672916 +0000
+@@ -2422,6 +2422,13 @@
+ 
+ static void on_about_fw(lv_event_t *e);
+ 
++/* Optional: what the app adds under About (the llama's "check for updates"). */
++#if defined(__APPLE__)
++extern void muse_settings_about_extra(lv_obj_t *list) __attribute__((weak_import));
++#else
++extern void muse_settings_about_extra(lv_obj_t *list) __attribute__((weak));
++#endif
++
+ static void build_about_page(lv_obj_t *tile)
+ {
+     lv_obj_t *list;
+@@ -2433,6 +2440,9 @@
+     s_about_id = info_row(list, "ID");
+     s_about_reset = info_row(list, "Last reset");
+     s_about_note = note(list, about_hint());
++    if (muse_settings_about_extra) {
++        muse_settings_about_extra(list);
++    }
+     s_fw_taps = 0;
+ }
+ 

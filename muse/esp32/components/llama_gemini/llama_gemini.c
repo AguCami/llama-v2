@@ -13,6 +13,7 @@
  *   >llama.wifi=RED,CLAVE   conecta a esa red y la guarda
  *   >gemini.key=CLAVE       la clave de la API de Gemini (vacia la borra)
  *   >gemini?                estado de la conexion
+ *   >ota?                   version y actualizaciones; >ota.check busca ya
  */
 #include "llama_gemini.h"
 
@@ -109,6 +110,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        llama_ota_net(false);
         const wifi_event_sta_disconnected_t *d = data;
         if (!s_want) {
             return;
@@ -180,6 +182,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_fails = 0;
         ESP_LOGI(TAG, "Wi-Fi conectado: " IPSTR, IP2STR(&e->ip_info.ip));
         start_sntp();
+        llama_ota_net(true);
     }
 }
 
@@ -323,6 +326,7 @@ static bool console_line(const char *line)
         printf("llama: Wi-Fi '%s' guardado\n", buf);
         return true;
     }
+    if (llama_ota_console(line)) return true;
     return llama_voice_console(line);
 }
 
@@ -335,6 +339,7 @@ static void boot_task(void *arg)
     /* La interfaz y el audio estan andando: el guardia de arranque cuenta
      * desde aca (sano a los 30 s, sin chequeo de BLE: no hay). */
     muse_bootguard_arm();
+    llama_ota_start();
     ESP_LOGI(TAG, "listo. Wi-Fi en Ajustes, clave con >gemini.key=...");
     vTaskDelete(NULL);
 }

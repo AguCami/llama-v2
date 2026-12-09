@@ -72,6 +72,31 @@ avatares propios y que git ignora allá; acá sí se guarda).
   da a la interfaz una firma por celda para que redibuje justo lo que
   cambió. Sin eso quedaban restos en pantalla.
 
+## Actualizaciones por Wi-Fi
+
+La llama se actualiza sola desde las
+[Releases del repo](https://github.com/AguCami/llama-v2/releases)
+(`esp32/components/llama_gemini/llama_ota.c`):
+
+- Con Wi-Fi, al minuto y medio de conectarse y después cada 6 horas
+  (`CONFIG_LLAMA_OTA_HOURS`), mira qué versión tiene el último
+  `llama-lcd183.bin` publicado (`CONFIG_LLAMA_OTA_URL`). Lee solo la
+  cabecera, no baja todo.
+- Si es más nueva que la suya, espera a que esté quieta un minuto y medio,
+  la baja al otro espacio de la flash (con «Actualizándome… N%» en pantalla)
+  y se reinicia.
+- El firmware nuevo arranca a prueba: si se cuelga antes de estar sano (30 s
+  andando), el bootloader vuelve solo al anterior.
+- Solo se instalan imágenes firmadas con la clave del SDK
+  (`dev_signing_key.pem`).
+- A mano: Ajustes > About > «Buscar actualizacion», o `>ota.check` por la
+  consola. `>ota?` dice la versión y el estado.
+
+**Publicar una versión nueva:** subir el número en `esp32/version.txt`,
+compilar y crear una Release con dos archivos:
+`build-muse-waveshare-s3-lcd183/muse-gadget.bin` como `llama-lcd183.bin` (la
+que bajan las placas) y la imagen completa para grabar por cable.
+
 ## Voz: Gemini en lugar de Muse
 
 La app Muse no está en todos los países (en Argentina no aparece en el Play
