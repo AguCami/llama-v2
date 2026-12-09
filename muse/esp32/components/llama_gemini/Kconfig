@@ -27,10 +27,10 @@ menu "Llama: voz con Gemini"
     config LLAMA_GEMINI_VOICE
         string "Voz"
         depends on LLAMA_GEMINI
-        default "Puck"
+        default "Leda"
         help
-            Una de las voces de Gemini: Puck, Kore, Charon, Fenrir, Aoede,
-            Leda, Orus, Zephyr...
+            Una de las voces de Gemini. Femeninas: Leda (joven), Aoede, Kore,
+            Zephyr. Masculinas: Puck, Charon, Fenrir, Orus...
 
     config LLAMA_TZ
         string "Zona horaria (formato POSIX)"
