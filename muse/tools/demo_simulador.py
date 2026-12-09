@@ -7,11 +7,13 @@ un mimo y apagado. Despues junta los cuadros en MP4 y GIF con ffmpeg.
 
 Antes: muse/setup.sh y compilar el simulador (ver muse/README.md).
   python3 muse/tools/demo_simulador.py [carpeta_de_salida]
+  MUSE_SIM=otro/muse_simulator python3 muse/tools/demo_simulador.py [carpeta]
 """
 import math, os, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
-sim = os.path.join(here, "..", "muse-gadget-sdk", "esp32", "simulator", "build", "muse_simulator")
+# MUSE_SIM: otro simulador (por ejemplo, uno compilado con el avatar original).
+sim = os.environ.get("MUSE_SIM") or os.path.join(here, "..", "muse-gadget-sdk", "esp32", "simulator", "build", "muse_simulator")
 out = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "demo")
 os.makedirs(out, exist_ok=True)
 FR = 40
