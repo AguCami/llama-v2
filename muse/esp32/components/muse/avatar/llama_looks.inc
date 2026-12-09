@@ -79,7 +79,7 @@ typedef struct {
 
 static const llama_acc_t LLAMA_ACCS[] = {
     /* Gorro de fiesta, sobre el copete. */
-    { "gorro", ACC_GORRO, FRAME_CABEZA, 29, -1, 7, 9,
+    { "gorro de fiesta", ACC_GORRO, FRAME_CABEZA, 29, -1, 7, 9,
       "...w..."
       "..www.."
       "...k..."
@@ -97,7 +97,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "yrybybyry"
       "ooooooooo" },
     /* Mono en la oreja derecha. */
-    { "mono", ACC_MONO, FRAME_CABEZA, 40, 8, 7, 4,
+    { "lazo", ACC_MONO, FRAME_CABEZA, 40, 8, 7, 4,
       "kk...kk"
       "kPpkpPk"
       "kppkppk"
