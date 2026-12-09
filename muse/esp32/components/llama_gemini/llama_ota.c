@@ -30,6 +30,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
+#include "nvs.h"
 #include "sdkconfig.h"
 
 #include "llama_priv.h"
@@ -186,18 +187,48 @@ static void check(bool by_hand)
     install();
 }
 
+/* Si arranco con otra version que la ultima vez, lo cuenta en pantalla. */
+static void tell_if_updated(bool fresh)
+{
+    const char *now = esp_app_get_description()->version;
+    char before[32] = "";
+    size_t n = sizeof before;
+    nvs_handle_t h;
+    if (nvs_open("llama", NVS_READWRITE, &h) != ESP_OK) return;
+    bool known = nvs_get_str(h, "ver", before, &n) == ESP_OK;
+    if (strcmp(before, now) != 0) {
+        nvs_set_str(h, "ver", now);
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    /* Recien instalada por Wi-Fi (fresh), o con otra version que la guardada. */
+    if (!fresh && (!known || ver_num(before) == ver_num(now))) return;
+    char v[16];
+    strlcpy(v, now, sizeof v);
+    char *plus = strchr(v, '+');
+    if (plus) *plus = 0;
+    ESP_LOGI(TAG, "actualizada: %s -> %s", before, now);
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    muse_state_make_happy();
+    muse_state_set_caption("Me actualice! Version %s", v);
+    vTaskDelay(pdMS_TO_TICKS(8000));
+    muse_state_set_caption("%s", "");
+}
+
 static void ota_task(void *arg)
 {
     (void)arg;
     /* El firmware nuevo queda a prueba hasta que el arranque esta sano. */
     const esp_partition_t *run = esp_ota_get_running_partition();
     esp_ota_img_states_t st;
-    if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+    bool fresh = run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+    if (fresh) {
         while (!muse_bootguard_is_healthy()) vTaskDelay(pdMS_TO_TICKS(1000));
         if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
             ESP_LOGI(TAG, "version nueva sana: queda");
         }
     }
+    tell_if_updated(fresh);
     if (!CONFIG_LLAMA_OTA_URL[0]) {
         status("Apagadas", NULL);
         vTaskDelete(NULL);
