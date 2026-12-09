@@ -3,7 +3,7 @@
  *
  * Con Wi-Fi, al rato de conectarse y despues cada CONFIG_LLAMA_OTA_HOURS
  * horas, la llama mira la cabecera del firmware publicado en
- * CONFIG_LLAMA_OTA_URL (las Releases de GitHub). Si su version (version.txt)
+ * CONFIG_LLAMA_OTA_URL (muse/firmware/ del repo en GitHub). Si su version (version.txt)
  * es mas nueva que la que corre, espera a que nadie la este usando, lo baja al
  * otro espacio de la flash y reinicia. esp_https_ota comprueba la firma (el
  * SDK firma las apps y solo acepta las firmadas con la misma clave).
@@ -83,7 +83,7 @@ static esp_err_t begin(esp_https_ota_handle_t *h)
         .timeout_ms = 30000,
         .keep_alive_enable = true,
         .max_redirection_count = 5,
-        .buffer_size = 4096,      /* GitHub redirige con cabeceras largas */
+        .buffer_size = 4096,      /* GitHub manda cabeceras largas */
         .buffer_size_tx = 2048,
         .user_agent = "llama-ota",
     };

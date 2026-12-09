@@ -42,10 +42,10 @@ menu "Llama: voz con Gemini"
     config LLAMA_OTA_URL
         string "De donde bajar las actualizaciones (vacio: nunca)"
         depends on LLAMA_GEMINI
-        default "https://github.com/AguCami/llama-v2/releases/latest/download/llama-lcd183.bin"
+        default "https://raw.githubusercontent.com/AguCami/llama-v2/claude/gallant-knuth-rpipev/muse/firmware/llama-lcd183.bin"
         help
             El firmware (la app firmada, muse-gadget.bin) de la ultima version
-            publicada. Con Wi-Fi, la llama se fija al rato de conectarse y
+            publicada, en muse/firmware/ del repo. Con Wi-Fi, la llama se fija al rato de conectarse y
             despues cada LLAMA_OTA_HOURS horas; si es mas nueva que la que
             tiene (version.txt), la instala cuando nadie la esta usando.
 

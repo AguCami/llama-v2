@@ -74,13 +74,13 @@ avatares propios y que git ignora allá; acá sí se guarda).
 
 ## Actualizaciones por Wi-Fi
 
-La llama se actualiza sola desde las
-[Releases del repo](https://github.com/AguCami/llama-v2/releases)
+La llama se actualiza sola con el firmware que está en `firmware/` de este
+repo, en la rama `claude/gallant-knuth-rpipev`
 (`esp32/components/llama_gemini/llama_ota.c`):
 
 - Con Wi-Fi, al minuto y medio de conectarse y después cada 6 horas
-  (`CONFIG_LLAMA_OTA_HOURS`), mira qué versión tiene el último
-  `llama-lcd183.bin` publicado (`CONFIG_LLAMA_OTA_URL`). Lee solo la
+  (`CONFIG_LLAMA_OTA_HOURS`), mira qué versión tiene
+  `firmware/llama-lcd183.bin` (`CONFIG_LLAMA_OTA_URL`). Lee solo la
   cabecera, no baja todo.
 - Si es más nueva que la suya, espera a que esté quieta un minuto y medio,
   la baja al otro espacio de la flash (con «Actualizándome… N%» en pantalla)
@@ -93,9 +93,10 @@ La llama se actualiza sola desde las
   consola. `>ota?` dice la versión y el estado.
 
 **Publicar una versión nueva:** subir el número en `esp32/version.txt`,
-compilar y crear una Release con dos archivos:
-`build-muse-waveshare-s3-lcd183/muse-gadget.bin` como `llama-lcd183.bin` (la
-que bajan las placas) y la imagen completa para grabar por cable.
+compilar y copiar `build-muse-waveshare-s3-lcd183/muse-gadget.bin` a
+`firmware/llama-lcd183.bin`. Al subirlo a la rama, las placas lo toman en la
+próxima búsqueda. Para grabar por cable se usa la imagen completa
+(`merge-bin`), no este archivo.
 
 ## Voz: Gemini en lugar de Muse
 
