@@ -21,6 +21,7 @@ small{color:#9a90a8;font-size:12px}
 <h1>🦙 Hablale a la llama</h1>
 <label>Clave de Gemini (queda guardada solo en este navegador)</label>
 <input id="key" type="password" autocomplete="off" placeholder="pegá tu clave de aistudio.google.com">
+<small id="keyinfo" style="display:block;color:#c9c0d6"></small>
 <small>Mantené apretado el botón, hablá y soltá. Igual que con la placa.</small>
 <button id="ptt" disabled>Mantené<br>apretado</button>
 <div id="estado">Poné la clave para empezar</div>
@@ -32,9 +33,17 @@ const LOOKS = ["caramelo", "caramelo con bufanda", "caramelo con gorro de fiesta
 const URI = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
 const $ = id => document.getElementById(id);
 const keyEl = $("key"), ptt = $("ptt"), estado = $("estado"), log = $("log");
-keyEl.value = localStorage.getItem("gkey") || "";
-const upd = () => { ptt.disabled = !keyEl.value.trim(); if (keyEl.value.trim()) estado.textContent = "Listo"; };
-keyEl.oninput = () => { localStorage.setItem("gkey", keyEl.value.trim()); upd(); }; upd();
+/* Se queda solo con la clave aunque se pegue con espacios, comillas o texto alrededor. */
+const clean = v => (v.match(/AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_.-]{20,}/) || [v.replace(/[\s"'`]/g, "")])[0];
+const upd = () => {
+  const k = keyEl.value; ptt.disabled = !k;
+  $("keyinfo").textContent = k ? "Clave: " + k.slice(0, 6) + "…" + k.slice(-4) + " (" + k.length + " caracteres)" : "";
+  if (k) estado.textContent = "Listo";
+};
+keyEl.value = clean(localStorage.getItem("gkey") || "");
+keyEl.oninput = () => { const k = clean(keyEl.value); if (k !== keyEl.value) keyEl.value = k;
+  localStorage.setItem("gkey", k); ready = null; ws?.close(); upd(); };
+upd();
 
 let ws = null, ready = null, micCtx, micNode, micStream, talking = false, pending = [];
 let outCtx, playAt = 0, playing = [], yoDiv = null, ellaDiv = null, look = 0, vol = 70;
@@ -46,7 +55,7 @@ function connect() {
   if (ready) return ready;
   ready = new Promise((ok, fail) => {
     estado.textContent = "Conectando…";
-    ws = new WebSocket(URI + encodeURIComponent(keyEl.value.trim()));
+    ws = new WebSocket(URI + encodeURIComponent(keyEl.value));
     ws.onopen = () => ws.send(JSON.stringify(SETUP));
     ws.onmessage = async ev => {
       const t = typeof ev.data === "string" ? ev.data : await ev.data.text();
@@ -67,7 +76,7 @@ function connect() {
 /* 1006: el navegador no dice por que fallo la conexion. Se lo preguntamos a la
  * API comun con la misma clave, que si devuelve el motivo. */
 async function diagnose() {
-  const k = keyEl.value.trim();
+  const k = keyEl.value;
   try {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
                           SETUP.setup.model.replace("models/", "") + "?key=" + encodeURIComponent(k));
