@@ -27,23 +27,22 @@ avatares propios y que git ignora allá; acá sí se guarda).
 
 ![Looks de la llama](docs/img/looks.png)
 
-- **Dibujo.** Ilustración generada con Higgsfield y reducida a un sprite de
-  192×192 con 63 colores. El texto comprimido está en
-  `tools/llama_sprite_192.txt`. `tools/gen_llama_sprite.py` lo convierte en
-  `avatar/llama_sprite.inc`. La versión crema anterior quedó en
-  `tools/llama_crema_192.txt`.
-- **Animación, en `avatar/muse_pixel.c`.** No mueve el dibujo entero: cada
-  parte (cabeza y cuello, orejas, cola, patas y cuerpo) se corre por separado
-  con un desplazamiento suave, así el cuello se dobla en vez de cortarse.
-  - **En reposo:** respira y cada tanto hace un gesto: mira alrededor, mueve
-    la cola, sacude una oreja, da un saltito o se estira.
-  - **Escuchando:** se inclina hacia adelante con las orejas paradas.
+- **Dibujo y animación, en `avatar/muse_pixel.c`.** Pixel art dibujado por
+  código en una grilla de 64×64, igual que el personaje del SDK: no hay
+  imagen. La llama está hecha de partes (cuerpo, patas, cola, cuello,
+  cabeza, orejas, hocico, copete, ojos y boca) y cada una se mueve, gira o
+  cambia de forma por su cuenta. La lana se sombrea con luz de arriba y
+  borde oscuro.
+  - **En reposo:** respira, parpadea y cada tanto hace un gesto: mira a los
+    costados, sacude una oreja, inclina la cabeza, mastica, guiña un ojo y
+    mueve la cola, da un saltito o se estira y bosteza.
+  - **Escuchando:** orejas paradas, ojos grandes, asiente con tu voz.
   - **Pensando:** mira para arriba y balancea la cabeza.
-  - **Hablando:** asiente con la voz y abre la boca.
-  - **Error:** niega con la cabeza.
-  - **Apagada:** cabeza gacha, orejas caídas y respiración lenta.
-  - **Al tocarla:** salta, aplastándose y estirándose.
-  - Además parpadea y suelta partículas del color de cada estado.
+  - **Hablando:** abre la boca con la voz y mueve la cabeza con las sílabas.
+  - **Error:** ojos en X, niega con la cabeza.
+  - **Apagada:** se duerme, con la cabeza gacha, las orejas caídas y Zzz.
+  - **Al tocarla:** salta con ojos felices o de corazón y suelta corazones.
+  - Alrededor, partículas del color de cada estado.
 - **Pelajes y accesorios, en `avatar/llama_looks.inc`:**
   - Pelajes: caramelo, nieve, chocolate, plata, rosa, menta y lavanda.
   - Accesorios: gorro de fiesta, corona, moño, flor, anteojos de sol y
@@ -52,10 +51,9 @@ avatares propios y que git ignora allá; acá sí se guarda).
   - **Tres toques seguidos sobre la llama** pasan al look siguiente, que
     queda guardado en NVS.
   - Para sumar un diseño: los accesorios son dibujos de pixel art escritos
-    como texto (una letra por color) y los pelajes son un tono, una
-    saturación y un brillo.
-- **Estilos de dibujo.** `LLAMA_STYLE` vale 0 (nítido, el de siempre),
-  1 (partículas) o 2 (bloques).
+    como texto (una letra por color) y los pelajes son un color de lana.
+- **Estilos de dibujo.** `LLAMA_STYLE` vale 2 (píxeles con borde, el de
+  siempre), 0 (bloques lisos) o 1 (partículas que titilan).
 - **En el simulador** se pueden fijar las variables de entorno `LLAMA_LOOK`,
   `LLAMA_SKIN`, `LLAMA_ACC` (máscara de bits) y `LLAMA_STYLE`. Ejemplo:
 

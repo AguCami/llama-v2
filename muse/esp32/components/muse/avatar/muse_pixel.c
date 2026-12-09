@@ -2,28 +2,35 @@
  * Llama: el avatar propio de este gadget, en lugar del personaje por defecto
  * del SDK (que es de Meta y no esta cubierto por la licencia Apache).
  *
- * El dibujo base es una ilustracion generada con Higgsfield, reducida a un
- * sprite de 192x192 con 63 colores (llama_sprite.inc, que genera
- * muse/tools/gen_llama_sprite.py). Encima, por codigo:
- *   - respiracion, saltito al acariciarla y temblor en error;
- *   - parpadeo, ojos cerrados al dormir y ojos felices (^ ^);
- *   - boca que se abre con el nivel de la voz al hablar;
- *   - particulas del color de cada estado (motas que suben en reposo, que se
- *     juntan al escuchar, puntos que orbitan al pensar, chispas al hablar,
- *     "z" al apagarse) y, al arrancar, la llama se arma punto por punto.
+ * Pixel art dibujado por codigo en una grilla de 64x64, como el avatar del
+ * SDK: la llama esta hecha de partes (cuerpo, patas, cola, cuello, cabeza,
+ * orejas, hocico, copete, ojos y boca) y cada una se mueve, gira o cambia de
+ * forma por su cuenta. Asi puede mirar a los costados, inclinar la cabeza,
+ * parar y bajar las orejas, saltar aplastandose y estirandose, masticar,
+ * guinar, poner ojos felices, en X o de corazon, y dormirse.
  *
- * Tres estilos de dibujo, con LLAMA_STYLE (en el simulador tambien con la
- * variable de entorno LLAMA_STYLE):
- *   0 nitido: el sprite a resolucion completa;
- *   1 particulas: puntos de 2x2 pixeles separados, que titilan;
- *   2 pixeles: bloques de 4x4 con el borde marcado.
+ * Gestos por estado:
+ *   reposo: respira, parpadea y cada tanto mira alrededor, sacude una oreja,
+ *           inclina la cabeza, mastica, mueve la cola o da un saltito;
+ *   escuchando: orejas paradas, ojos grandes, asiente con tu voz;
+ *   pensando: mira para arriba y balancea la cabeza;
+ *   hablando: mueve la boca con la voz y la cabeza con las silabas;
+ *   error: ojos en X y niega con la cabeza;
+ *   apagada: duerme, cabeza gacha y orejas caidas;
+ *   al tocarla: salta con ojos felices y corazones.
  *
  * Pelajes y accesorios intercambiables (llama_looks.inc): un triple toque
  * sobre la llama pasa al look siguiente y queda guardado. En el simulador
  * tambien con LLAMA_LOOK=n, o LLAMA_SKIN=n y LLAMA_ACC=mascara.
  *
- * Interfaz: muse_pixel.h, incluida muse_pixel_cell_rgb565 (opcional), que
- * aca devuelve una firma por celda para que la interfaz sepa que redibujar.
+ * Tres estilos de pantalla, con LLAMA_STYLE (en el simulador tambien con la
+ * variable de entorno LLAMA_STYLE):
+ *   0 bloques: cada celda es un cuadrado lleno;
+ *   1 particulas: cada celda es un punto separado, que titila;
+ *   2 pixeles (por defecto): cuadrados con el borde marcado, como una grilla.
+ *
+ * Interfaz: muse_pixel.h, incluida muse_pixel_cell_rgb565 (opcional), con la
+ * que la interfaz redibuja solo las celdas que cambiaron.
  */
 #include "muse_pixel.h"
 
@@ -32,7 +39,6 @@
 #include <string.h>
 
 #include "muse_state.h"
-#include "llama_sprite.inc"
 #include "llama_looks.inc"
 
 #ifdef ESP_PLATFORM
@@ -40,113 +46,114 @@
 #endif
 
 #ifndef LLAMA_STYLE
-#define LLAMA_STYLE 0
+#define LLAMA_STYLE 2
 #endif
 
-enum { STYLE_SMOOTH = 0, STYLE_PARTICLES = 1, STYLE_PIXELS = 2 };
+enum { STYLE_BLOCKS = 0, STYLE_PARTICLES = 1, STYLE_PIXELS = 2 };
 
-#define S LLAMA_S
+#define G 64            /* la grilla: MUSE_PX_W x MUSE_PX_H */
 #define TAU 6.2831853f
+#define PI 3.14159265f
+#define FEET_Y 61.5f    /* donde apoyan las patas */
+#define HEAD_DROP 3     /* la cabeza, mas abajo que en llama_looks.inc: lugar para las orejas */
 
-/* Colores agregados detras de los del sprite. */
+/* ---- paleta --------------------------------------------------------------- */
+
 enum {
-    P_DARK = LLAMA_NPAL, /* contorno y ojos cerrados */
-    P_LID,               /* lana, para el parpado */
+    P_BG = 0,
+    P_OUT,                       /* contorno */
+    P_W0, P_W1, P_W2, P_W3,      /* lana: brillo, luz, medio, sombra */
+    P_C0, P_C1, P_C2,            /* cara crema */
+    P_PINK,                      /* dentro de las orejas */
+    P_BLUSH,
+    P_EYE,
+    P_WHITE,
     P_MOUTH,
     P_TONGUE,
-    P_X0,                /* colores de los accesorios (LLAMA_ACC_RGB) */
-    P_ACC0 = P_X0 + LLAMA_NACC_COLORS,              /* acento del estado, de claro ... */
+    P_HOOF,
+    P_X0,                        /* colores de los accesorios (LLAMA_ACC_RGB) */
+    P_ACC0 = P_X0 + LLAMA_NACC_COLORS, /* acento del estado, de claro ... */
     P_ACC1,
     P_ACC2,
-    P_ACC3,              /* ... a oscuro */
+    P_ACC3,                      /* ... a oscuro */
     P_COUNT,
 };
 
-/* Ojos y boca en coordenadas del sprite (medidos sobre la ilustracion). */
-static const struct { int cx, cy, rx, ry; } EYES[2] = { { 121, 50, 7, 6 }, { 146, 48, 4, 5 } };
-#define MOUTH_X 140
-#define MOUTH_Y 65
-#define HEAD_X 130
-#define HEAD_Y 45
-#define BODY_X 100
-#define BODY_Y 120
-#define FEET_Y 186   /* donde apoyan las patas */
-#define HIPS_Y 158   /* donde empiezan las patas */
-#define NECK_Y 98    /* debajo de esto la cabeza ya no mueve el cuello */
-
-#define NPART 24
-typedef struct {
-    float x, y;     /* centro, en coordenadas del sprite */
-    float r;        /* radio */
-    uint8_t c;      /* color */
-} part_t;
+/* Los colores de la bufanda en la tabla de accesorios. */
+#define P_SCARF_L (P_X0 + 14)
+#define P_SCARF_R (P_X0 + 15)
+#define P_SCARF_C (P_X0 + 16)
 
 static uint16_t s_pal[P_COUNT];
 static uint16_t s_dim[P_COUNT];
-static uint32_t s_pal_gen;   /* cambia con la paleta: la interfaz redibuja todo */
 static uint32_t s_bg = 0x000000;
-static int s_size = 192;
-static int s_style = LLAMA_STYLE;
-
-/* Look actual: pelaje y accesorios. */
-static int s_look = 0;
-static int s_skin = 0;
-static uint32_t s_accs = 0;
-static uint8_t s_acc_idx[128]; /* letra del dibujo -> color de la paleta */
-static float s_look_t = -10;  /* cuando cambio el look, para el destello */
-
-/*
- * Movimiento del cuadro, en pixeles del sprite. No se mueve el dibujo entero
- * sino cada parte por separado, con un campo de desplazamiento suave (ver
- * displace): cabeza y cuello, orejas, cola, patas, respiracion del cuerpo y
- * aplastarse/estirarse al saltar.
- */
-typedef struct {
-    float gx, gy;        /* todo el cuerpo */
-    float k;             /* estirar (+) o aplastar (-) desde las patas */
-    float kb;            /* respiracion: estira el cuerpo sobre las patas */
-    float hx, hy, tilt;  /* cabeza: corrimiento e inclinacion (en la punta) */
-    float e1, e2, ey;    /* orejas: cercana, lejana y vertical */
-    float tail, tail_y;  /* cola */
-    float leg[4];        /* patas levantadas */
-} mot_t;
-
-/* Estado del cuadro, que calcula muse_pixel_render y usa muse_pixel_scale. */
-static struct {
-    muse_mode_t mode;
-    float t;
-    mot_t m;
-    float blink;         /* 0 abiertos .. 1 cerrados */
-    int eyes;            /* 0 normales, 1 dormidos (u), 2 felices (^) */
-    float mouth;         /* 0 cerrada .. 1 bien abierta */
-    float build;         /* 1 entera; menos, armandose al arrancar */
-    bool dim;
-    part_t part[NPART];
-    int nparts;
-    uint32_t frame;
-} f;
-
-/* Filas del sprite ya compuestas (con parpados, boca, accesorios y
- * particulas). muse_pixel_scale puede correr en dos hilos de dibujo a la vez,
- * asi que compone en su propio buffer; este cache es solo de
- * muse_pixel_cell_rgb565, que corre en la tarea de la interfaz. */
-#define NCACHE 8
-static uint8_t s_cache[NCACHE][S];
-static int s_cache_y[NCACHE] = { -1, -1, -1, -1, -1, -1, -1, -1 };
-static uint32_t s_cache_frame[NCACHE];
-
-/* El sprite con ojos, boca y accesorios del cuadro, antes de moverlo. */
-static uint8_t s_src[S * S];
+static uint32_t s_pal_gen;
+static uint8_t s_char_idx[128]; /* letra de un dibujo -> color de la paleta */
 
 static const uint32_t ACCENT[MUSE_MODE_COUNT] = {
     [MUSE_MODE_BOOT] = 0xfff4dc,
-    [MUSE_MODE_IDLE] = 0xf0be41,      /* mostaza, como la manta */
+    [MUSE_MODE_IDLE] = 0xf0be41,      /* mostaza */
     [MUSE_MODE_LISTENING] = 0x3fc6b0, /* turquesa */
     [MUSE_MODE_THINKING] = 0xe0609a,  /* rosa */
     [MUSE_MODE_SPEAKING] = 0xff8a4c,  /* naranja */
     [MUSE_MODE_ERROR] = 0xe04646,
     [MUSE_MODE_OFF] = 0x8d88d6,
 };
+
+/* ---- estado --------------------------------------------------------------- */
+
+static int s_size = 192;
+static int s_style = LLAMA_STYLE;
+
+static int s_look = 0;
+static int s_skin = 0;
+static uint32_t s_accs = 0;
+static float s_look_t = -10;    /* cuando cambio el look, para el destello */
+
+enum { EYE_OPEN, EYE_WIDE, EYE_HALF, EYE_CLOSED, EYE_HAPPY, EYE_SLEEP, EYE_X, EYE_HEART, EYE_WINK };
+enum { MOUTH_SMILE, MOUTH_OPEN, MOUTH_O, MOUTH_FLAT, MOUTH_CHEW, MOUTH_SAD };
+
+/* La pose del cuadro: donde esta y como esta cada parte. */
+typedef struct {
+    float gx, gy;       /* todo el cuerpo */
+    float squash;       /* + estirada, - aplastada (desde las patas) */
+    float breath;       /* el cuerpo sube y baja */
+    float hx, hy, tilt; /* cabeza: corrimiento e inclinacion (radianes) */
+    float lookx, looky; /* hacia donde gira la cara, -1..1 */
+    float e1, e2;       /* orejas: + caidas hacia afuera, - paradas */
+    float tail;         /* cola: -1..1 */
+    float legs[4];      /* patas levantadas */
+    int eye, eye_l;     /* forma de los ojos (eye_l: el izquierdo, para guinar) */
+    float pupx, pupy;   /* hacia donde miran */
+    int mouth;
+    float mouth_open;
+    float blush;        /* 0..1, mas colorada */
+} pose_t;
+
+#define NPART 28
+enum { PK_DOT, PK_HEART, PK_STAR, PK_Z, PK_NOTE };
+typedef struct {
+    float x, y, r;
+    uint8_t c, kind;
+} part_t;
+
+static struct {
+    muse_mode_t mode;
+    bool dim;
+    float t;
+    float build;        /* 1 entera; menos, armandose al arrancar */
+    pose_t p;
+    part_t part[NPART];
+    int nparts;
+    uint32_t frame;
+} f;
+
+/* La grilla dibujada, que lee muse_pixel_scale (puede correr en dos hilos de
+ * dibujo a la vez: solo lee). */
+static uint8_t s_grid[G * G];
+static uint8_t s_mask[G * G];
+
+/* ---- colores -------------------------------------------------------------- */
 
 static inline uint16_t to565(uint32_t rgb)
 {
@@ -174,74 +181,42 @@ static uint32_t mix_rgb(uint32_t a, uint32_t b, float k)
 static void set_color(int i, uint32_t rgb, float dim)
 {
     s_pal[i] = to565(scale_rgb(rgb, dim));
-    s_dim[i] = to565(scale_rgb(rgb, dim * 0.62f));
-}
-
-/* ---- pelajes ------------------------------------------------------------ */
-
-static void rgb_to_hsv(uint32_t rgb, float *h, float *s, float *v)
-{
-    float r = (rgb >> 16 & 0xff) / 255.0f, g = (rgb >> 8 & 0xff) / 255.0f, b = (rgb & 0xff) / 255.0f;
-    float mx = fmaxf(r, fmaxf(g, b)), mn = fminf(r, fminf(g, b)), d = mx - mn;
-    *v = mx;
-    *s = mx > 0 ? d / mx : 0;
-    if (d <= 0) {
-        *h = 0;
-    } else if (mx == r) {
-        *h = 60 * fmodf((g - b) / d + 6, 6);
-    } else if (mx == g) {
-        *h = 60 * ((b - r) / d + 2);
-    } else {
-        *h = 60 * ((r - g) / d + 4);
-    }
-}
-
-static uint32_t hsv_to_rgb(float h, float s, float v)
-{
-    float c = v * s, x = c * (1 - fabsf(fmodf(h / 60, 2) - 1)), m = v - c, r, g, b;
-    int i = (int)(h / 60) % 6;
-    r = i == 0 || i == 5 ? c : i == 1 || i == 4 ? x : 0;
-    g = i == 1 || i == 2 ? c : i == 0 || i == 3 ? x : 0;
-    b = i == 3 || i == 4 ? c : i == 2 || i == 5 ? x : 0;
-    return (uint32_t)lrintf((r + m) * 255) << 16 | (uint32_t)lrintf((g + m) * 255) << 8 | (uint32_t)lrintf((b + m) * 255);
-}
-
-/* La lana son los colores calidos, saturados y no muy oscuros. */
-static uint32_t skin_color(uint32_t rgb)
-{
-    const llama_skin_t *sk = &LLAMA_SKINS[s_skin];
-    if (sk->hue < 0 && sk->sat_pct == 100 && sk->val_pct == 100 && !sk->lift) {
-        return rgb;
-    }
-    float h, s, v;
-    rgb_to_hsv(rgb, &h, &s, &v);
-    if (h < 12 || h > 48 || s < 0.38f || v < 0.45f) {
-        return rgb;
-    }
-    if (sk->hue >= 0) {
-        h = sk->hue;
-    }
-    s = fminf(1, s * sk->sat_pct / 100.0f);
-    v = fminf(1, v * sk->val_pct / 100.0f + sk->lift / 255.0f);
-    return hsv_to_rgb(h, s, v);
+    s_dim[i] = to565(scale_rgb(rgb, dim * 0.78f));
 }
 
 static void build_palette(muse_mode_t mode, bool dim)
 {
     float k = dim ? 0.55f : 1.0f;
+    uint32_t wool = LLAMA_SKINS[s_skin].wool;
     s_pal_gen++;
     s_pal[0] = s_dim[0] = to565(s_bg);
-    for (int i = 1; i < LLAMA_NPAL; i++) {
-        set_color(i, skin_color(LLAMA_PAL[i]), k);
-    }
+    set_color(P_OUT, mix_rgb(scale_rgb(wool, 0.32f), 0x24140c, 0.55f), k);
+    set_color(P_W0, mix_rgb(wool, 0xffffff, 0.42f), k);
+    set_color(P_W1, mix_rgb(wool, 0xffffff, 0.18f), k);
+    set_color(P_W2, wool, k);
+    set_color(P_W3, scale_rgb(wool, 0.74f), k);
+    set_color(P_C0, 0xfff6e4, k);
+    set_color(P_C1, 0xf8e2bf, k);
+    set_color(P_C2, 0xe4c49a, k);
+    set_color(P_PINK, 0xf59aa6, k);
+    set_color(P_BLUSH, 0xff8c9a, k);
+    set_color(P_EYE, 0x24161c, k);
+    set_color(P_WHITE, 0xffffff, k);
+    set_color(P_MOUTH, 0x7a2434, k);
+    set_color(P_TONGUE, 0xf2788a, k);
+    set_color(P_HOOF, 0x4a3226, k);
+    memset(s_char_idx, 0, sizeof s_char_idx);
     for (int i = 0; i < LLAMA_NACC_COLORS; i++) {
         set_color(P_X0 + i, LLAMA_ACC_RGB[i], k);
-        s_acc_idx[(uint8_t)LLAMA_ACC_CHARS[i]] = (uint8_t)(P_X0 + i);
+        s_char_idx[(uint8_t)LLAMA_ACC_CHARS[i]] = (uint8_t)(P_X0 + i);
     }
-    set_color(P_DARK, 0x3a2418, k);
-    set_color(P_LID, 0xf9dcad, k);
-    set_color(P_MOUTH, 0x6e2230, k);
-    set_color(P_TONGUE, 0xf28c98, k);
+    s_char_idx['E'] = P_EYE;
+    s_char_idx['W'] = P_WHITE;
+    s_char_idx['M'] = P_MOUTH;
+    s_char_idx['T'] = P_TONGUE;
+    s_char_idx['O'] = P_OUT;
+    s_char_idx['B'] = P_BLUSH;
+    s_char_idx['H'] = P_TONGUE;
     uint32_t acc = ACCENT[mode];
     set_color(P_ACC0, mix_rgb(acc, 0xffffff, 0.55f), 1.0f);
     set_color(P_ACC1, acc, 1.0f);
@@ -266,6 +241,8 @@ void muse_pixel_set_size(int px)
     s_size = px > 0 ? px : 1;
 }
 
+/* ---- utilidades ----------------------------------------------------------- */
+
 static inline uint32_t hash2(int x, int y)
 {
     uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u;
@@ -278,102 +255,772 @@ static inline float frac(float v)
     return v - floorf(v);
 }
 
-/* ---- particulas de cada estado ------------------------------------------ */
-
-static void head_offset(float y, float *dx, float *dy);
-static void build_source(void);
-
-static void add_part(float x, float y, float r, uint8_t c)
+static inline float clampf(float v, float a, float b)
 {
-    if (f.nparts < NPART && r > 0.2f) {
-        f.part[f.nparts++] = (part_t){ x, y, r, c };
+    return v < a ? a : (v > b ? b : v);
+}
+
+/* 0 -> 1 -> 0 mientras u va de 0 a 1. */
+static inline float bump(float u)
+{
+    return u <= 0 || u >= 1 ? 0 : sinf(PI * u);
+}
+
+/* Entra y sale suave, y se queda arriba en el medio: para gestos que se
+ * sostienen (mirar a un lado, inclinar la cabeza). */
+static inline float hold(float u, float in)
+{
+    if (u <= 0 || u >= 1) {
+        return 0;
+    }
+    float a = u < in ? u / in : (u > 1 - in ? (1 - u) / in : 1);
+    return a * a * (3 - 2 * a);
+}
+
+static const uint8_t BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+
+/* ---- transformaciones ----------------------------------------------------- */
+
+/* Afin 2D: mundo = M * local + t. */
+typedef struct {
+    float a, b, c, d, tx, ty;
+} aff_t;
+
+static aff_t aff_mul(aff_t m, aff_t n) /* primero n, despues m */
+{
+    aff_t r = {
+        m.a * n.a + m.b * n.c, m.a * n.b + m.b * n.d,
+        m.c * n.a + m.d * n.c, m.c * n.b + m.d * n.d,
+        m.a * n.tx + m.b * n.ty + m.tx, m.c * n.tx + m.d * n.ty + m.ty,
+    };
+    return r;
+}
+
+static aff_t aff_move(float dx, float dy)
+{
+    aff_t r = { 1, 0, 0, 1, dx, dy };
+    return r;
+}
+
+/* Gira ang alrededor de (px, py). */
+static aff_t aff_rot(float px, float py, float ang)
+{
+    float c = cosf(ang), s = sinf(ang);
+    aff_t r = { c, -s, s, c, px - c * px + s * py, py - s * px - c * py };
+    return r;
+}
+
+/* Escala alrededor de (px, py). */
+static aff_t aff_scale(float px, float py, float sx, float sy)
+{
+    aff_t r = { sx, 0, 0, sy, px - sx * px, py - sy * py };
+    return r;
+}
+
+static aff_t aff_inv(aff_t m)
+{
+    float det = m.a * m.d - m.b * m.c;
+    float k = fabsf(det) > 1e-6f ? 1 / det : 0;
+    aff_t r = { m.d * k, -m.b * k, -m.c * k, m.a * k, 0, 0 };
+    r.tx = -(r.a * m.tx + r.b * m.ty);
+    r.ty = -(r.c * m.tx + r.d * m.ty);
+    return r;
+}
+
+static inline void aff_apply(const aff_t *m, float x, float y, float *ox, float *oy)
+{
+    *ox = m->a * x + m->b * y + m->tx;
+    *oy = m->c * x + m->d * y + m->ty;
+}
+
+/* Rectangulo de la grilla que cubre un rectangulo local transformado. */
+static void bbox(const aff_t *m, float x0, float y0, float x1, float y1, int *bx0, int *by0, int *bx1, int *by1)
+{
+    float xs[4], ys[4];
+    aff_apply(m, x0, y0, &xs[0], &ys[0]);
+    aff_apply(m, x1, y0, &xs[1], &ys[1]);
+    aff_apply(m, x0, y1, &xs[2], &ys[2]);
+    aff_apply(m, x1, y1, &xs[3], &ys[3]);
+    float mnx = xs[0], mxx = xs[0], mny = ys[0], mxy = ys[0];
+    for (int i = 1; i < 4; i++) {
+        mnx = fminf(mnx, xs[i]);
+        mxx = fmaxf(mxx, xs[i]);
+        mny = fminf(mny, ys[i]);
+        mxy = fmaxf(mxy, ys[i]);
+    }
+    *bx0 = (int)floorf(mnx) - 1;
+    *by0 = (int)floorf(mny) - 1;
+    *bx1 = (int)ceilf(mxx) + 1;
+    *by1 = (int)ceilf(mxy) + 1;
+    *bx0 = *bx0 < 0 ? 0 : *bx0;
+    *by0 = *by0 < 0 ? 0 : *by0;
+    *bx1 = *bx1 > G - 1 ? G - 1 : *bx1;
+    *by1 = *by1 > G - 1 ? G - 1 : *by1;
+}
+
+/* ---- partes con forma ----------------------------------------------------- */
+
+typedef enum { SH_ELLIPSE, SH_LEG } shape_kind_t;
+
+typedef struct {
+    shape_kind_t kind;
+    float cx, cy, rx, ry;   /* elipse; pata: centro x, arriba (cy), media ancho (rx), largo (ry) */
+    float fluff;            /* lana: borde en rulos (0 liso) */
+    int lobes;
+    float phase;
+    uint8_t tone[4];        /* brillo, luz, medio, sombra */
+    bool outline;
+    float hoof;             /* pata: alto de la pezuna */
+} shape_t;
+
+/* Si el punto local esta dentro, y su normal aproximada para la luz. */
+static bool inside(const shape_t *s, float lx, float ly, float *nx, float *ny, bool *hoof)
+{
+    *hoof = false;
+    if (s->kind == SH_ELLIPSE) {
+        float u = (lx - s->cx) / s->rx, v = (ly - s->cy) / s->ry;
+        float d = u * u + v * v;
+        float r = 1;
+        if (s->fluff > 0) {
+            float a = atan2f(v, u);
+            r += s->fluff * (0.5f + 0.5f * sinf(a * s->lobes + s->phase));
+        }
+        *nx = u;
+        *ny = v;
+        return d <= r * r;
+    }
+    /* Pata: rectangulo con la punta redondeada. */
+    float u = (lx - s->cx) / s->rx;
+    float y0 = s->cy, y1 = s->cy + s->ry;
+    if (ly < y0 || ly > y1 || fabsf(u) > 1) {
+        return false;
+    }
+    float tip = y1 - s->rx * 0.6f;
+    if (ly > tip) {
+        float v = (ly - tip) / (s->rx * 0.6f);
+        if (u * u + v * v > 1.0f) {
+            return false;
+        }
+    }
+    *nx = u;
+    *ny = 0.2f;
+    *hoof = ly > y1 - s->hoof;
+    return true;
+}
+
+/* Dibuja una parte: lana sombreada con luz de arriba a la izquierda y borde
+ * oscuro donde termina. */
+static void draw_shape(const aff_t *m, const shape_t *s)
+{
+    float ext = (s->kind == SH_ELLIPSE ? 1 + s->fluff : 1) + 0.5f;
+    float lx0, ly0, lx1, ly1;
+    if (s->kind == SH_ELLIPSE) {
+        lx0 = s->cx - s->rx * ext;
+        lx1 = s->cx + s->rx * ext;
+        ly0 = s->cy - s->ry * ext;
+        ly1 = s->cy + s->ry * ext;
+    } else {
+        lx0 = s->cx - s->rx - 1;
+        lx1 = s->cx + s->rx + 1;
+        ly0 = s->cy - 1;
+        ly1 = s->cy + s->ry + 1;
+    }
+    int bx0, by0, bx1, by1;
+    bbox(m, lx0, ly0, lx1, ly1, &bx0, &by0, &bx1, &by1);
+    if (bx0 > bx1 || by0 > by1) {
+        return;
+    }
+    aff_t inv = aff_inv(*m);
+    /* 0 afuera, 1 lana, 2 pezuna */
+    for (int y = by0; y <= by1; y++) {
+        for (int x = bx0; x <= bx1; x++) {
+            float lx, ly, nx, ny;
+            bool hoof;
+            aff_apply(&inv, x + 0.5f, y + 0.5f, &lx, &ly);
+            s_mask[y * G + x] = inside(s, lx, ly, &nx, &ny, &hoof) ? (hoof ? 2 : 1) : 0;
+        }
+    }
+    for (int y = by0; y <= by1; y++) {
+        for (int x = bx0; x <= bx1; x++) {
+            uint8_t mk = s_mask[y * G + x];
+            if (!mk) {
+                continue;
+            }
+            bool edge = x == bx0 || x == bx1 || y == by0 || y == by1 || !s_mask[y * G + x - 1] ||
+                        !s_mask[y * G + x + 1] || !s_mask[(y - 1) * G + x] || !s_mask[(y + 1) * G + x];
+            uint8_t c;
+            if (edge && s->outline) {
+                c = P_OUT;
+            } else if (mk == 2) {
+                c = P_HOOF;
+            } else {
+                float lx, ly, nx, ny;
+                bool hoof;
+                aff_apply(&inv, x + 0.5f, y + 0.5f, &lx, &ly);
+                inside(s, lx, ly, &nx, &ny, &hoof);
+                float l = -0.5f * nx - 0.8f * ny + (BAYER[y & 3][x & 3] - 7.5f) * 0.035f;
+                /* rulos: algunos puntos un tono mas claro */
+                if ((hash2(x, y) & 15) == 0) {
+                    l += 0.35f;
+                }
+                c = l > 0.62f ? s->tone[0] : l > 0.02f ? s->tone[1] : l > -0.6f ? s->tone[2] : s->tone[3];
+            }
+            s_grid[y * G + x] = c;
+        }
     }
 }
 
-static void place_particles(const muse_pose_t *p)
+/* ---- dibujos por letras --------------------------------------------------- */
+
+static void blit(const aff_t *m, float x0, float y0, int w, int h, const char *rows, bool flip)
+{
+    int bx0, by0, bx1, by1;
+    bbox(m, x0, y0, x0 + w, y0 + h, &bx0, &by0, &bx1, &by1);
+    aff_t inv = aff_inv(*m);
+    for (int y = by0; y <= by1; y++) {
+        for (int x = bx0; x <= bx1; x++) {
+            float lx, ly;
+            aff_apply(&inv, x + 0.5f, y + 0.5f, &lx, &ly);
+            int sx = (int)floorf(lx - x0), sy = (int)floorf(ly - y0);
+            if (sx < 0 || sy < 0 || sx >= w || sy >= h) {
+                continue;
+            }
+            char ch = rows[sy * w + (flip ? w - 1 - sx : sx)];
+            uint8_t c = s_char_idx[(uint8_t)ch & 0x7f];
+            if (c) {
+                s_grid[y * G + x] = c;
+            }
+        }
+    }
+}
+
+/* Ojos de 5x6, centrados en el punto del ojo. */
+static const char *const EYES[] = {
+    [EYE_OPEN] = ".EEE."
+                 "EWWEE"
+                 "EWEEE"
+                 "EEEEE"
+                 "EEEWE"
+                 ".EEE.",
+    [EYE_WIDE] = ".EEE."
+                 "EWWEE"
+                 "EWWEE"
+                 "EEEEE"
+                 "EEEWE"
+                 ".EEE.",
+    [EYE_HALF] = "....."
+                 "....."
+                 "EEEEE"
+                 "EWEEE"
+                 "EEEWE"
+                 ".EEE.",
+    [EYE_CLOSED] = "....."
+                   "....."
+                   "....."
+                   "EEEEE"
+                   ".EEE."
+                   ".....",
+    [EYE_HAPPY] = "....."
+                  ".EEE."
+                  "E...E"
+                  "E...E"
+                  "....."
+                  ".....",
+    [EYE_SLEEP] = "....."
+                  "....."
+                  "E...E"
+                  ".EEE."
+                  "....."
+                  ".....",
+    [EYE_X] = "E...."
+              ".EE.."
+              "...EE"
+              ".EE.."
+              "E...."
+              ".....",
+    [EYE_HEART] = "....."
+                  "HH.HH"
+                  "HHHHH"
+                  "HHHHH"
+                  ".HHH."
+                  "..H..",
+    [EYE_WINK] = "....."
+                 "....."
+                 "....."
+                 "EEEEE"
+                 "....."
+                 ".....",
+};
+
+static const char MOUTH_SMILE_ROWS[] = "O.O.O"
+                                       ".O.O.";
+static const char MOUTH_CHEW_ROWS[] = ".O.O."
+                                      "O.O.O";
+static const char MOUTH_FLAT_ROWS[] = "....."
+                                      ".OOO.";
+static const char MOUTH_SAD_ROWS[] = "..O.."
+                                     ".O.O.";
+static const char MOUTH_O_ROWS[] = ".O."
+                                   "OMO"
+                                   ".O.";
+
+static const char SCARF_TAIL[] = "CRC"
+                                 "CLC"
+                                 "CRC"
+                                 "CLC"
+                                 "CRC"
+                                 "L.L";
+
+/* ---- la llama -------------------------------------------------------------- */
+
+static shape_t wool(float cx, float cy, float rx, float ry, float fluff, int lobes, float phase)
+{
+    shape_t s = { SH_ELLIPSE, cx, cy, rx, ry, fluff, lobes, phase, { P_W0, P_W1, P_W2, P_W3 }, true, 0 };
+    return s;
+}
+
+static void draw_llama(void)
+{
+    const pose_t *p = &f.p;
+    memset(s_grid, 0, sizeof s_grid);
+
+    /* Marcos: el cuerpo (salto, aplastado, respiracion), la cabeza sobre el
+     * cuello, la cara (que se corre al mirar a un costado) y las orejas. */
+    aff_t body = aff_mul(aff_move(p->gx, p->gy),
+                         aff_scale(32, FEET_Y, 1 - 0.5f * p->squash, 1 + p->squash));
+    aff_t chest = aff_mul(body, aff_move(0, p->breath));
+    aff_t head = aff_mul(chest, aff_mul(aff_move(p->hx, p->hy + HEAD_DROP), aff_rot(32, 33, p->tilt)));
+    aff_t face = aff_mul(head, aff_move(p->lookx * 2.6f, p->looky * 1.6f));
+    aff_t back = aff_mul(head, aff_move(-p->lookx * 1.2f, 0));
+
+    /* Cola, asomando por la derecha. */
+    shape_t tail = wool(47 + 2.5f * p->tail, 45 - fabsf(p->tail), 3.6f, 3.2f, 0.25f, 6, f.t * 2);
+    draw_shape(&chest, &tail);
+
+    /* Patas de atras (mas oscuras), cuerpo y patas de adelante. */
+    static const float LEG_X[4] = { 20.5f, 43.5f, 26.5f, 37.5f };
+    for (int i = 0; i < 2; i++) {
+        shape_t leg = { SH_LEG, LEG_X[i], 49 - p->legs[i], 2.6f, 11.5f, 0, 0, 0, { P_W2, P_W2, P_W3, P_W3 }, true, 2.4f };
+        draw_shape(&body, &leg);
+    }
+    shape_t trunk = wool(32, 48, 16, 8.5f, 0.12f, 9, 0.4f);
+    draw_shape(&chest, &trunk);
+    for (int i = 2; i < 4; i++) {
+        shape_t leg = { SH_LEG, LEG_X[i], 50 - p->legs[i], 2.8f, 11.5f, 0, 0, 0, { P_W1, P_W1, P_W2, P_W3 }, true, 2.4f };
+        draw_shape(&body, &leg);
+    }
+
+    /* Cuello: sigue a la cabeza a medias. */
+    aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.5f, p->hy * 0.5f));
+    shape_t neck = wool(32, 39.5f, 7, 7.5f, 0.12f, 7, 1.3f);
+    draw_shape(&neck_m, &neck);
+
+    /* Bufanda: una banda a rayas alrededor del cuello y una punta que cuelga. */
+    if (s_accs & ACC_BUFANDA) {
+        shape_t band = { SH_ELLIPSE, 32, 41.5f, 8.6f, 2.3f, 0, 0, 0,
+                         { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
+        draw_shape(&neck_m, &band);
+        for (int y = 34; y < 48; y++) {
+            for (int x = 18; x < 48; x++) {
+                if (s_grid[y * G + x] == P_SCARF_L && ((x + y) / 2) & 1) {
+                    s_grid[y * G + x] = P_SCARF_R;
+                }
+            }
+        }
+        blit(&neck_m, 35, 42, 3, 6, SCARF_TAIL, false);
+    }
+
+    /* Orejas: giran sobre su base. */
+    for (int i = 0; i < 2; i++) {
+        float bx = i ? 41.5f : 22.5f, side = i ? 1.0f : -1.0f;
+        float ang = side * (0.32f + (i ? p->e2 : p->e1));
+        aff_t ear = aff_mul(back, aff_rot(bx, 13, ang));
+        shape_t outer = wool(bx, 7.5f, 2.9f, 6.2f, 0, 0, 0);
+        draw_shape(&ear, &outer);
+        shape_t inner = { SH_ELLIPSE, bx, 8.2f, 1.2f, 4.0f, 0, 0, 0, { P_PINK, P_PINK, P_PINK, P_PINK }, false, 0 };
+        draw_shape(&ear, &inner);
+    }
+
+    /* Cabeza, hocico crema y copete. */
+    shape_t skull = wool(32, 21, 13.5f, 11.5f, 0.06f, 11, 0.9f);
+    draw_shape(&head, &skull);
+    shape_t snout = { SH_ELLIPSE, 32, 27, 7, 4.6f, 0, 0, 0, { P_C0, P_C0, P_C1, P_C2 }, true, 0 };
+    draw_shape(&face, &snout);
+    aff_t tuft_m = aff_mul(head, aff_move(p->lookx * 1.2f, 0));
+    shape_t tuft = wool(32, 10.5f, 8.2f, 4.2f, 0.35f, 7, 0.5f);
+    draw_shape(&tuft_m, &tuft);
+
+    /* Cachetes: siempre un poco, mas grandes cuando esta contenta. */
+    static const char BLUSH_S[] = ".BBB.";
+    static const char BLUSH_L[] = ".BBB."
+                                  "BBBBB";
+    const char *blush = p->blush > 0.5f ? BLUSH_L : BLUSH_S;
+    int bh = p->blush > 0.5f ? 2 : 1;
+    blit(&face, 20, 24, 5, bh, blush, false);
+    blit(&face, 39, 24, 5, bh, blush, false);
+
+    /* Ojos. */
+    for (int i = 0; i < 2; i++) {
+        int kind = i == 0 ? p->eye_l : p->eye;
+        float ex = (i ? 38 : 26) - 2.5f, ey = 21 - 3.0f;
+        float px = 0, py = 0;
+        if (kind == EYE_OPEN || kind == EYE_WIDE || kind == EYE_HALF) {
+            px = p->pupx;
+            py = p->pupy;
+        }
+        blit(&face, ex + px, ey + py, 5, 6, EYES[kind], i == 1 && kind == EYE_X);
+    }
+
+    /* Nariz y boca. */
+    static const char NOSE[] = "O...O";
+    blit(&face, 29.5f, 25, 5, 1, NOSE, false);
+    switch (p->mouth) {
+    case MOUTH_OPEN: {
+        float o = clampf(p->mouth_open, 0, 1);
+        shape_t mo = { SH_ELLIPSE, 32, 29.2f + o, 1.6f + 1.4f * o, 0.9f + 1.8f * o, 0, 0, 0,
+                       { P_MOUTH, P_MOUTH, P_MOUTH, P_TONGUE }, true, 0 };
+        draw_shape(&face, &mo);
+        break;
+    }
+    case MOUTH_O:
+        blit(&face, 30.5f, 27.5f, 3, 3, MOUTH_O_ROWS, false);
+        break;
+    case MOUTH_FLAT:
+        blit(&face, 29.5f, 27.5f, 5, 2, MOUTH_FLAT_ROWS, false);
+        break;
+    case MOUTH_CHEW:
+        blit(&face, 29.5f, 27.5f, 5, 2, MOUTH_CHEW_ROWS, false);
+        break;
+    case MOUTH_SAD:
+        blit(&face, 29.5f, 27.5f, 5, 2, MOUTH_SAD_ROWS, false);
+        break;
+    default:
+        blit(&face, 29.5f, 27.5f, 5, 2, MOUTH_SMILE_ROWS, false);
+        break;
+    }
+
+    /* Accesorios. */
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        const llama_acc_t *a = &LLAMA_ACCS[i];
+        if ((s_accs & a->bit) && a->rows) {
+            blit(a->frame == FRAME_CARA ? &face : &head, a->x, a->y, a->w, a->h, a->rows, false);
+        }
+    }
+}
+
+/* ---- particulas ------------------------------------------------------------ */
+
+static void add_part(float x, float y, float r, uint8_t c, uint8_t kind)
+{
+    if (f.nparts < NPART && r > 0.15f) {
+        f.part[f.nparts++] = (part_t){ x, y, r, c, kind };
+    }
+}
+
+static void place_particles(const muse_pose_t *mp)
 {
     f.nparts = 0;
-    float hdx, hdy;
-    head_offset(HEAD_Y, &hdx, &hdy);
-    float t = p->t, mt = p->mode_t;
-    switch (p->mode) {
+    float t = mp->t, mt = mp->mode_t;
+    float hx = 32 + f.p.gx + f.p.hx, hy = 20 + HEAD_DROP + f.p.gy + f.p.hy;
+    switch (mp->mode) {
     case MUSE_MODE_IDLE:
-        /* Motas que suben despacio alrededor del cuerpo. */
-        for (int i = 0; i < 10; i++) {
-            float ph = frac(t * 0.12f + i * 0.137f);
+        /* Motas que suben despacio. */
+        for (int i = 0; i < 6; i++) {
+            float ph = frac(t * 0.1f + i * 0.17f);
             float side = (i & 1) ? 1.0f : -1.0f;
-            float x = BODY_X + side * (64 + 14 * sinf(i * 2.1f)) + 6 * sinf(t * 1.3f + i);
-            float y = 180 - ph * 170;
-            add_part(x, y, 1.6f * sinf(ph * 3.14159f) + 0.4f, i % 3 ? P_ACC1 : P_ACC0);
+            add_part(32 + side * (21 + 5 * sinf(i * 2.1f)) + 2 * sinf(t + i), 58 - ph * 55,
+                     0.9f * bump(ph) + 0.2f, i % 3 ? P_ACC1 : P_ACC0, PK_DOT);
         }
         break;
     case MUSE_MODE_LISTENING:
-        /* Anillo que se cierra hacia la cabeza, al ritmo de la voz. */
-        for (int i = 0; i < 16; i++) {
-            float a = i * TAU / 16 + t * 0.6f;
-            float ph = frac(t * 0.8f + (i & 3) * 0.25f);
-            float rad = 92 - 50 * ph;
-            add_part(HEAD_X + rad * cosf(a), HEAD_Y + 10 + rad * 0.9f * sinf(a), 1.2f + 2.0f * p->level, ph < 0.5f ? P_ACC0 : P_ACC1);
+        /* Ondas que llegan a las orejas, mas con mas voz. */
+        for (int i = 0; i < 12; i++) {
+            float side = i & 1 ? 1.0f : -1.0f;
+            float ph = frac(t * 1.2f + (i >> 1) * 0.166f);
+            float rad = 28 - 16 * ph;
+            float a = -0.6f + 0.1f * (i >> 1);
+            add_part(hx + side * rad * cosf(a), hy - 4 + rad * sinf(a) * 0.6f,
+                     (0.5f + 1.2f * mp->level) * bump(ph), ph < 0.5f ? P_ACC0 : P_ACC1, PK_DOT);
         }
         break;
     case MUSE_MODE_THINKING:
-        /* Tres puntos que orbitan sobre la cabeza y motas en espiral. */
+        /* Tres puntos sobre la cabeza que se prenden de a uno. */
         for (int i = 0; i < 3; i++) {
-            float a = t * 2.4f + i * TAU / 3;
-            add_part(HEAD_X + 30 * cosf(a), 8 + 6 * sinf(a), 3.2f + sinf(a) * 0.8f, P_ACC1);
-        }
-        for (int i = 0; i < 10; i++) {
-            float ph = frac(t * 0.35f + i * 0.1f);
-            float a = ph * TAU * 1.5f + i;
-            add_part(HEAD_X + (30 + 50 * ph) * cosf(a), HEAD_Y + 10 + (30 + 50 * ph) * 0.8f * sinf(a), 1.6f * (1 - ph) + 0.3f,
-                     i & 1 ? P_ACC0 : P_ACC2);
+            float on = frac(t * 1.2f - i * 0.22f) < 0.5f ? 1.0f : 0.45f;
+            add_part(hx + 10 + i * 4, hy - 16 - i * 2, 1.2f * on, on > 0.5f ? P_ACC0 : P_ACC2, PK_DOT);
         }
         break;
     case MUSE_MODE_SPEAKING:
-        /* Chispas que salen de la boca, mas con mas volumen. */
-        for (int i = 0; i < 14; i++) {
-            float ph = frac(t * 0.9f + i * 0.071f);
-            /* Mira a la derecha: las chispas salen hacia ese lado. */
-            float a = -1.1f + (i % 7) * 0.32f + (i < 7 ? 0 : 0.16f);
-            float rad = 8 + ph * (30 + 30 * p->level);
-            add_part(MOUTH_X + hdx + rad * cosf(a), MOUTH_Y + hdy + rad * 0.7f * sinf(a), (1.8f + 1.5f * p->level) * (1 - ph),
-                     ph < 0.4f ? P_ACC0 : P_ACC1);
+        /* Notitas y chispas que salen con la voz. */
+        for (int i = 0; i < 6; i++) {
+            float ph = frac(t * 0.7f + i / 6.0f);
+            float side = i & 1 ? 1.0f : -1.0f;
+            add_part(hx + side * (12 + 16 * ph), hy + 6 - 20 * ph, (0.6f + mp->level) * bump(ph),
+                     i % 3 ? P_ACC1 : P_ACC0, i % 3 == 0 ? PK_NOTE : PK_STAR);
         }
         break;
     case MUSE_MODE_ERROR:
-        for (int i = 0; i < 10; i++) {
-            float ph = frac(t * 0.5f + i * 0.1f);
-            add_part(30 + i * 14 + 4 * sinf(i * 3.1f), 10 + ph * 175, 1.4f, P_ACC1);
+        for (int i = 0; i < 6; i++) {
+            float ph = frac(t * 0.5f + i / 6.0f);
+            add_part(8 + i * 10, 4 + ph * 50, 0.8f, P_ACC1, PK_DOT);
         }
         break;
     case MUSE_MODE_OFF:
-        /* Zzz: tres puntos que suben en diagonal desde la cabeza. */
+        /* Zzz que suben en diagonal. */
         for (int i = 0; i < 3; i++) {
-            float ph = frac(mt * 0.4f + i / 3.0f);
-            add_part(152 + hdx + ph * 30, 34 + hdy - ph * 30, 1.5f + 2.5f * ph, P_ACC0);
+            float ph = frac(mt * 0.35f + i / 3.0f);
+            add_part(hx + 12 + ph * 12, hy - 8 - ph * 14, 0.4f + 0.8f * ph, P_ACC0, PK_Z);
         }
         break;
-    case MUSE_MODE_BOOT:
     default:
         break;
     }
-    if (p->happy > 0.05f) {
-        /* Al acariciarla: chispitas que saltan de las mejillas. */
-        for (int i = 0; i < 8 && f.nparts < NPART; i++) {
-            float ph = frac(t * 1.2f + i * 0.125f);
+    if (mp->happy > 0.05f) {
+        /* Corazones que saltan a los costados. */
+        for (int i = 0; i < 4; i++) {
+            float ph = frac(t * 0.9f + i * 0.25f);
             float side = i & 1 ? 1.0f : -1.0f;
-            add_part(HEAD_X + hdx + side * (22 + 26 * ph), 62 + hdy - 40 * ph, 2.2f * (1 - ph) * p->happy, P_TONGUE);
+            add_part(hx + side * (16 + 6 * ph), hy - 2 - 16 * ph, mp->happy * bump(ph), P_TONGUE, PK_HEART);
         }
     }
-    if (t - s_look_t < 0.9f) {
-        /* Look nuevo: destello de estrellitas alrededor de la cabeza. */
-        float ph = (t - s_look_t) / 0.9f;
-        for (int i = 0; i < 10 && f.nparts < NPART; i++) {
-            float a = i * TAU / 10 + ph;
-            float rad = 20 + 45 * ph;
-            add_part(HEAD_X + rad * cosf(a), HEAD_Y + rad * sinf(a), 2.8f * (1 - ph) + 0.4f, P_ACC0);
+    if (t - s_look_t < 1.0f) {
+        /* Look nuevo: estrellitas alrededor. */
+        float ph = (t - s_look_t) / 1.0f;
+        for (int i = 0; i < 8; i++) {
+            float a = i * TAU / 8 + ph;
+            float rad = 10 + 18 * ph;
+            add_part(hx + rad * cosf(a), hy + rad * sinf(a), 1 - ph, P_ACC0, PK_STAR);
         }
     }
+}
+
+static const char HEART[] = ".H.H."
+                            "HHHHH"
+                            ".HHH."
+                            "..H..";
+static const char STAR[] = ".X."
+                           "XXX"
+                           ".X.";
+static const char ZED[] = "XXX"
+                          "..X"
+                          ".X."
+                          "XXX";
+static const char NOTE[] = ".XX"
+                           ".X."
+                           "XX.";
+
+static void draw_particles(void)
+{
+    for (int i = 0; i < f.nparts; i++) {
+        const part_t *q = &f.part[i];
+        if (q->kind == PK_DOT) {
+            int r = (int)(q->r + 0.5f);
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (dx * dx + dy * dy > q->r * q->r + 0.3f) {
+                        continue;
+                    }
+                    int x = (int)floorf(q->x) + dx, y = (int)floorf(q->y) + dy;
+                    if ((unsigned)x < G && (unsigned)y < G && !s_grid[y * G + x]) {
+                        s_grid[y * G + x] = q->c;
+                    }
+                }
+            }
+            continue;
+        }
+        if (q->r < 0.35f) {
+            continue;
+        }
+        const char *rows = q->kind == PK_HEART ? HEART : q->kind == PK_Z ? ZED : q->kind == PK_NOTE ? NOTE : STAR;
+        int w = q->kind == PK_HEART ? 5 : 3, h = q->kind == PK_HEART || q->kind == PK_Z ? 4 : 3;
+        int x0 = (int)floorf(q->x) - w / 2, y0 = (int)floorf(q->y) - h / 2;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (rows[y * w + x] != '.' && (unsigned)(x0 + x) < G && (unsigned)(y0 + y) < G) {
+                    s_grid[(y0 + y) * G + x0 + x] = q->c;
+                }
+            }
+        }
+    }
+}
+
+/* ---- movimiento ----------------------------------------------------------- */
+
+/* Un salto en la fase ph (0..1) de altura h celdas: se estira en el aire,
+ * encoge las patas y las orejas vuelan. */
+static void hop(pose_t *p, float ph, float h)
+{
+    float air = bump(ph);
+    p->gy -= h * air;
+    p->squash += 0.07f * air;
+    for (int i = 0; i < 4; i++) {
+        p->legs[i] += 1.2f * air;
+    }
+    p->e1 += 0.35f * air;
+    p->e2 += 0.35f * air;
+}
+
+static void animate(const muse_pose_t *mp, muse_mode_t mode, float mt)
+{
+    pose_t *p = &f.p;
+    memset(p, 0, sizeof *p);
+    float t = mp->t;
+    float l = clampf(mp->level, 0, 1);
+    p->eye = p->eye_l = EYE_OPEN;
+    p->mouth = MOUTH_SMILE;
+
+    /* Siempre: respira (el pecho sube una celda y la cabeza lo sigue un poco
+     * despues) y parpadea. */
+    p->breath = sinf(t * 1.7f) > 0.35f ? -1 : 0;
+    p->hy = sinf(t * 1.7f - 0.9f) > 0.35f ? -1 : 0;
+    p->tail = 0.3f * sinf(t * 1.1f);
+    bool blink = fmodf(t, 4.1f) < 0.14f || fmodf(t + 1.3f, 9.7f) < 0.12f;
+
+    switch (mode) {
+    case MUSE_MODE_IDLE: {
+        /* Cada 4 s, un gesto distinto. */
+        int slot = (int)(t / 4.0f);
+        float u = (t - slot * 4.0f) / 2.4f;
+        switch (hash2(slot, 11) % 7) {
+        case 0: /* mira a un lado y al otro */
+            if (u < 1) {
+                float s = u < 0.5f ? hold(u * 2, 0.25f) : -hold(u * 2 - 1, 0.25f);
+                p->lookx = s;
+                p->pupx = s;
+                p->e1 -= 0.15f * s;
+                p->e2 += 0.15f * s;
+            }
+            break;
+        case 1: /* sacude una oreja */
+            p->e1 += 0.5f * sinf(t * 26) * bump(u * 2);
+            break;
+        case 2: /* inclina la cabeza, curiosa */
+            p->tilt = 0.22f * hold(u, 0.2f);
+            p->pupy = -hold(u, 0.2f);
+            break;
+        case 3: /* saltito */
+            if (u < 0.5f) {
+                hop(p, u * 2, 4);
+                p->eye = p->eye_l = EYE_HAPPY;
+            }
+            break;
+        case 4: /* mastica */
+            if (u < 1) {
+                p->mouth = ((int)(t * 6)) & 1 ? MOUTH_CHEW : MOUTH_SMILE;
+                p->hy += ((int)(t * 6)) & 1 ? 1 : 0;
+                p->eye = p->eye_l = EYE_HALF;
+            }
+            break;
+        case 5: /* guina un ojo y mueve la cola */
+            if (u < 1) {
+                p->tail = sinf(t * 14) * bump(u);
+                if (u > 0.3f && u < 0.6f) {
+                    p->eye_l = EYE_WINK;
+                }
+            }
+            break;
+        default: /* se estira y bosteza */
+            p->squash += 0.06f * hold(u, 0.3f);
+            p->hy -= 1.5f * hold(u, 0.3f);
+            if (hold(u, 0.3f) > 0.5f) {
+                p->eye = p->eye_l = EYE_CLOSED;
+                p->mouth = MOUTH_O;
+            }
+            break;
+        }
+        break;
+    }
+    case MUSE_MODE_LISTENING:
+        /* Atenta: orejas paradas, ojos grandes, cabeza hacia vos y asiente
+         * con la voz. */
+        p->e1 = p->e2 = -0.3f;
+        p->eye = p->eye_l = EYE_WIDE;
+        p->tilt = 0.1f;
+        p->hy += -1 - (l > 0.3f && sinf(t * 10) > 0 ? 1 : 0);
+        p->mouth = MOUTH_O;
+        p->pupy = -0.5f;
+        break;
+    case MUSE_MODE_THINKING:
+        /* Mira para arriba a un costado y balancea la cabeza. */
+        p->lookx = 0.4f * sinf(t * 1.2f);
+        p->pupx = 1;
+        p->pupy = -1.5f;
+        p->tilt = -0.14f + 0.08f * sinf(t * 1.2f);
+        p->e1 = 0.35f;
+        p->e2 = -0.1f;
+        p->mouth = MOUTH_FLAT;
+        p->tail = 0.5f * sinf(t * 2);
+        break;
+    case MUSE_MODE_SPEAKING:
+        /* Habla: boca con la voz, la cabeza con las silabas. */
+        p->mouth = MOUTH_OPEN;
+        p->mouth_open = l;
+        p->hy += l > 0.45f ? -1 : 0;
+        p->tilt = 0.08f * sinf(t * 2.3f);
+        p->lookx = 0.25f * sinf(t * 0.9f);
+        p->tail = 0.6f * sinf(t * 5);
+        p->e1 = p->e2 = -0.1f + 0.1f * sinf(t * 3);
+        break;
+    case MUSE_MODE_ERROR:
+        /* Ojos en X, niega con la cabeza y baja las orejas. */
+        p->eye = p->eye_l = EYE_X;
+        p->mouth = MOUTH_SAD;
+        if (mt < 1.2f) {
+            p->lookx = 0.8f * sinf(mt * 18) * (1 - mt / 1.2f);
+            p->tilt = 0.1f * sinf(mt * 18) * (1 - mt / 1.2f);
+        }
+        p->e1 = p->e2 = 0.55f;
+        blink = false;
+        break;
+    case MUSE_MODE_OFF:
+        /* Dormida: cabeza gacha, orejas caidas, respiracion lenta. */
+        p->eye = p->eye_l = EYE_SLEEP;
+        p->mouth = MOUTH_FLAT;
+        p->hy = 2 + (sinf(t * 0.9f) > 0 ? 1 : 0);
+        p->breath = sinf(t * 0.9f) > 0 ? -1 : 0;
+        p->tilt = -0.08f;
+        p->e1 = p->e2 = 0.6f;
+        p->tail = 0;
+        blink = false;
+        break;
+    case MUSE_MODE_BOOT:
+    default:
+        /* Se arma con los ojos cerrados, cae y abre los ojos al aterrizar. */
+        if (mt < 0.7f) {
+            float u = 1 - mt / 0.7f;
+            p->gy -= 20 * u * u;
+            p->eye = p->eye_l = EYE_CLOSED;
+        } else if (mt < 1.2f) {
+            hop(p, (mt - 0.7f) / 0.5f, 2);
+            p->eye = p->eye_l = EYE_HAPPY;
+        }
+        break;
+    }
+
+    if (mp->happy > 0.05f) {
+        /* Contenta: salta, ojos felices, colorada, orejas y cola que vuelan. */
+        float h = mp->happy;
+        hop(p, frac(t * 2.2f), 5 * h);
+        p->eye = p->eye_l = h > 0.6f && ((int)(t * 2)) % 3 == 0 ? EYE_HEART : EYE_HAPPY;
+        p->mouth = MOUTH_OPEN;
+        p->mouth_open = 0.6f;
+        p->blush = 1;
+        p->tail = sinf(t * 16);
+        p->tilt += 0.12f * sinf(t * 4.4f) * h;
+        blink = false;
+    }
+
+    if (blink) {
+        if (p->eye == EYE_OPEN || p->eye == EYE_WIDE || p->eye == EYE_HALF) {
+            p->eye = EYE_CLOSED;
+        }
+        if (p->eye_l == EYE_OPEN || p->eye_l == EYE_WIDE || p->eye_l == EYE_HALF) {
+            p->eye_l = EYE_CLOSED;
+        }
+    }
+    /* Las pupilas se mueven de a celdas enteras. */
+    p->pupx = roundf(p->pupx);
+    p->pupy = roundf(p->pupy);
 }
 
 /* ---- looks ---------------------------------------------------------------- */
@@ -409,6 +1056,9 @@ static void load_look(void)
     }
     if ((e = getenv("LLAMA_ACC")) && *e) {
         s_accs = (uint32_t)strtoul(e, NULL, 0);
+    }
+    if ((e = getenv("LLAMA_STYLE")) && *e >= '0' && *e <= '2') {
+        s_style = *e - '0';
     }
 #endif
 }
@@ -451,164 +1101,12 @@ static bool check_triple_tap(float t)
     return false;
 }
 
-/* ---- movimiento ------------------------------------------------------------ */
+/* ---- cuadro --------------------------------------------------------------- */
 
-static inline float sstep(float a, float b, float v)
+void muse_pixel_render(const muse_pose_t *mp)
 {
-    float u = (v - a) / (b - a);
-    u = u < 0 ? 0 : (u > 1 ? 1 : u);
-    return u * u * (3 - 2 * u);
-}
-
-/* 0 -> 1 -> 0 mientras u va de 0 a 1. */
-static inline float bump(float u)
-{
-    return u <= 0 || u >= 1 ? 0 : sinf(3.14159f * u);
-}
-
-/* Un salto en la fase ph (0..1) de altura h: se aplasta al tomar envion y al
- * caer, se estira en el aire y encoge las patas. */
-static void hop(mot_t *m, float ph, float h)
-{
-    float air = bump(ph);
-    float ground = 1 - air;
-    m->gy -= h * air;
-    m->k += (h / 10) * (0.045f * air - 0.07f * ground * ground * ground * ground);
-    for (int i = 0; i < 4; i++) {
-        m->leg[i] += 0.25f * h * air;
-    }
-    m->e1 += 0.25f * h * air;
-    m->e2 += 0.25f * h * air;
-}
-
-static void animate(const muse_pose_t *p, muse_mode_t mode, float mt)
-{
-    mot_t *m = &f.m;
-    memset(m, 0, sizeof *m);
-    float t = p->t;
-    float l = p->level < 0 ? 0 : (p->level > 1 ? 1 : p->level);
-
-    /* Siempre: respira (la cabeza acompana un poco despues), mueve la cola y
-     * las orejas despacio. */
-    m->kb = 0.012f * sinf(t * 1.9f);
-    m->hy = 1.0f * sinf(t * 1.9f - 0.7f);
-    m->tail = 2.5f * sinf(t * 1.3f);
-    m->tail_y = -0.8f * sinf(t * 2.6f);
-    m->e1 = 0.8f * sinf(t * 0.9f);
-    m->e2 = 0.8f * sinf(t * 0.9f + 1.0f);
-
-    switch (mode) {
-    case MUSE_MODE_IDLE: {
-        /* Cada 4.5 s, un gesto: mirar alrededor, mover la cola, sacudir una
-         * oreja, un saltito o estirarse. */
-        int slot = (int)(t / 4.5f);
-        float u = (t - slot * 4.5f) / 1.8f;
-        float e = bump(u);
-        switch (hash2(slot, 7) % 5) {
-        case 0:
-            m->tilt += 6 * sinf(TAU * u) * (u < 1);
-            m->hx += 1.5f * e;
-            break;
-        case 1:
-            m->tail += 8 * sinf(t * 15) * e;
-            m->tail_y -= 2 * e;
-            break;
-        case 2:
-            m->e1 += 4 * sinf(t * 24) * e;
-            m->ey -= 1.5f * e;
-            break;
-        case 3:
-            if (u < 1) {
-                hop(m, u * 1.8f > 1 ? 0 : u * 1.8f, 7);
-            }
-            break;
-        default:
-            m->k += 0.03f * e;
-            m->hy -= 3 * e;
-            m->tilt -= 2 * e;
-            break;
-        }
-        break;
-    }
-    case MUSE_MODE_LISTENING:
-        /* Atenta: se inclina hacia adelante, levanta las orejas y asiente
-         * con la voz. */
-        m->hx += 3;
-        m->hy += -2 + 1.5f * l * sinf(t * 9);
-        m->tilt += 2;
-        m->ey -= 2.5f;
-        m->e1 -= 2;
-        m->e2 += 1;
-        break;
-    case MUSE_MODE_THINKING:
-        /* Mira para arriba y balancea la cabeza. */
-        m->tilt += 4.5f * sinf(t * 1.4f);
-        m->hy -= 2.5f;
-        m->hx -= 1;
-        m->tail = 4 * sinf(t * 0.9f);
-        m->e1 += 2 * sinf(t * 1.4f);
-        break;
-    case MUSE_MODE_SPEAKING:
-        /* Habla con la cabeza: asiente con la voz y mueve la cola. */
-        m->hy += -3 * l + 1.5f * sinf(t * 6);
-        m->tilt += 2 * sinf(t * 2.3f) + 2 * l;
-        m->tail = 5 * sinf(t * 5);
-        m->kb *= 1.5f;
-        break;
-    case MUSE_MODE_ERROR:
-        /* Niega con la cabeza y baja las orejas. */
-        if (mt < 1.2f) {
-            m->tilt += 7 * sinf(mt * 26) * (1 - mt / 1.2f);
-        }
-        m->e1 += 2.5f;
-        m->e2 += 2.5f;
-        m->ey += 1.5f;
-        break;
-    case MUSE_MODE_OFF:
-        /* Dormida: cabeza gacha, orejas caidas, respiracion lenta y honda. */
-        m->kb = 0.018f * sinf(t * 0.9f);
-        m->hy = 7 + 1.2f * sinf(t * 0.9f - 0.8f);
-        m->hx = 4;
-        m->tilt = -3;
-        m->e1 = 3.5f;
-        m->e2 = 3.5f;
-        m->ey = 2;
-        m->tail = 0.8f * sinf(t * 0.6f);
-        break;
-    case MUSE_MODE_BOOT:
-    default:
-        /* Cae desde arriba mientras se arma y rebota al llegar. */
-        if (mt < 0.9f) {
-            float u = 1 - mt / 0.9f;
-            m->gy -= 40 * u * u;
-        } else if (mt < 1.5f) {
-            hop(m, (mt - 0.9f) / 0.6f, 6);
-        }
-        break;
-    }
-
-    if (p->happy > 0.05f) {
-        /* Contenta: salta, mueve la cola rapido y sacude las orejas. */
-        float h = p->happy;
-        hop(m, frac(t * 2.0f), 10 * h);
-        m->tail += 7 * h * sinf(t * 16);
-        m->e1 += 2 * h * sinf(t * 12);
-        m->tilt += 2 * h * sinf(t * 4);
-    }
-}
-
-/* Cuanto se corrio un punto de la cabeza (para que las particulas la sigan). */
-static void head_offset(float y, float *dx, float *dy)
-{
-    const mot_t *m = &f.m;
-    *dx = m->gx + m->hx + m->tilt * (NECK_Y - y) / 88;
-    *dy = m->gy + m->hy - m->kb * (HIPS_Y - y) - m->k * (FEET_Y - y);
-}
-
-void muse_pixel_render(const muse_pose_t *p)
-{
-    float t = p->t, mt = p->mode_t;
-    muse_mode_t mode = (unsigned)p->mode < MUSE_MODE_COUNT ? p->mode : MUSE_MODE_IDLE;
+    float t = mp->t, mt = mp->mode_t;
+    muse_mode_t mode = (unsigned)mp->mode < MUSE_MODE_COUNT ? mp->mode : MUSE_MODE_IDLE;
     bool dim = mode == MUSE_MODE_OFF;
     bool relook = false;
     if (f.frame == 0) {
@@ -627,269 +1125,17 @@ void muse_pixel_render(const muse_pose_t *p)
     }
     f.t = t;
     f.frame++;
+    f.build = mode == MUSE_MODE_BOOT ? (mt < 1.0f ? mt / 1.0f : 1) : 1;
 
-#ifndef ESP_PLATFORM
-    static bool s_env;
-    if (!s_env) {
-        const char *st = getenv("LLAMA_STYLE");
-        if (st && *st >= '0' && *st <= '2') {
-            s_style = *st - '0';
-        }
-        s_env = true;
-    }
-#endif
-
-    animate(p, mode, mt);
-
-    /* Ojos. */
-    float ph = fmodf(t, 3.7f);
-    f.blink = ph < 0.18f ? sinf(3.14159f * ph / 0.18f) : 0;
-    f.eyes = 0;
-    if (mode == MUSE_MODE_OFF) {
-        f.eyes = 1;
-    } else if (p->happy > 0.3f) {
-        f.eyes = 2;
-    }
-
-    /* Boca. */
-    f.mouth = 0;
-    if (mode == MUSE_MODE_SPEAKING) {
-        float l = p->level < 0 ? 0 : (p->level > 1 ? 1 : p->level);
-        f.mouth = 0.15f + 0.85f * l;
-    }
-
-    /* Al arrancar se arma de a puntos. */
-    f.build = mode == MUSE_MODE_BOOT ? (mt < 1.6f ? mt / 1.6f : 1) : 1;
-
-    place_particles(p);
-    build_source();
+    animate(mp, mode, mt);
+    draw_llama();
+    place_particles(mp);
+    draw_particles();
 }
 
-/* ---- composicion de una fila del sprite --------------------------------- */
+/* ---- a la pantalla -------------------------------------------------------- */
 
-static inline void put(uint8_t *s_row, int x, uint8_t c)
-{
-    if ((unsigned)x < S) {
-        s_row[x] = c;
-    }
-}
-
-/* Bufanda a rayas: tapa el cuello donde hay llama y cuelga una punta. */
-static void draw_scarf(uint8_t *s_row, int src)
-{
-    if (src >= 76 && src <= 85) {
-        for (int x = 92; x <= 152; x++) {
-            int sx = x;
-            if ((unsigned)sx >= S || !s_row[sx]) {
-                continue;
-            }
-            uint8_t c = src == 76 || src == 85 ? P_X0 + 16 : ((x + src) / 4) & 1 ? P_X0 + 15 : P_X0 + 14;
-            s_row[sx] = c;
-        }
-    } else if (src > 85 && src <= 106) {
-        int x0 = 122 - (src - 85) / 6, x1 = x0 + 9;
-        for (int x = x0; x <= x1; x++) {
-            uint8_t c;
-            if (src > 102) {
-                if ((x - x0) & 1) {
-                    continue; /* flecos */
-                }
-                c = P_X0 + 14;
-            } else {
-                c = x == x0 || x == x1 ? P_X0 + 16 : (src / 4) & 1 ? P_X0 + 15 : P_X0 + 14;
-            }
-            put(s_row, x, c);
-        }
-    }
-}
-
-static void draw_accessories(uint8_t *s_row, int src)
-{
-    if (!s_accs) {
-        return;
-    }
-    for (int i = 0; i < LLAMA_NACCS; i++) {
-        const llama_acc_t *a = &LLAMA_ACCS[i];
-        if (!(s_accs & a->bit)) {
-            continue;
-        }
-        if (!a->rows) {
-            if (a->bit == ACC_BUFANDA) {
-                draw_scarf(s_row, src);
-            }
-            continue;
-        }
-        int r = src - a->y;
-        if (r < 0 || r >= a->h * a->sc) {
-            continue;
-        }
-        const char *row = a->rows + (r / a->sc) * a->w;
-        for (int cx = 0; cx < a->w; cx++) {
-            uint8_t c = s_acc_idx[(uint8_t)row[cx] & 0x7f];
-            if (!c) {
-                continue;
-            }
-            for (int k = 0; k < a->sc; k++) {
-                put(s_row, a->x + cx * a->sc + k, c);
-            }
-        }
-    }
-}
-
-/* Ojos, boca y accesorios sobre la fila src del sprite, todavia quieto. */
-static void overlay_row(uint8_t *s_row, int src)
-{
-    /* Parpados, ojos cerrados o felices, en coordenadas locales (src). */
-    for (int e = 0; e < 2; e++) {
-        int cx = EYES[e].cx, cy = EYES[e].cy, rx = EYES[e].rx, ry = EYES[e].ry;
-        int d = src - cy;
-        if (d < -ry || d > ry + 2) {
-            continue;
-        }
-        float closed = f.eyes ? 1.0f : f.blink;
-        if (closed <= 0.02f) {
-            continue;
-        }
-        if (d <= ry) {
-            float w = rx * sqrtf(1.0f - (float)(d * d) / (float)(ry * ry)) + 0.5f;
-            float lid = cy - ry + 2.0f * ry * closed;
-            if (src <= lid) {
-                for (int x = (int)(cx - w); x <= (int)(cx + w); x++) {
-                    if ((unsigned)x < S && s_row[x]) {
-                        s_row[x] = P_LID;
-                    }
-                }
-            }
-        }
-        if (closed > 0.8f) {
-            /* Curva del ojo cerrado: u dormida, ^ feliz. */
-            for (int x = cx - rx + 1; x <= cx + rx - 1; x++) {
-                float u = (float)(x - cx) / rx;
-                float yc = f.eyes == 2 ? cy - 1 + 4.0f * u * u : cy + 3 - 4.0f * u * u;
-                if (fabsf(src - yc) < 1.0f && (unsigned)x < S) {
-                    s_row[x] = P_DARK;
-                }
-            }
-        }
-    }
-
-    /* Boca abierta. */
-    if (f.mouth > 0.02f) {
-        float rx = 2.5f + 3.0f * f.mouth, ry = 1.0f + 4.5f * f.mouth;
-        float d = src - MOUTH_Y;
-        if (fabsf(d) <= ry) {
-            float w = rx * sqrtf(1.0f - d * d / (ry * ry));
-            int cx = MOUTH_X;
-            for (int x = (int)(cx - w + 0.5f); x <= (int)(cx + w + 0.5f); x++) {
-                if ((unsigned)x < S) {
-                    s_row[x] = d > ry * 0.35f ? P_TONGUE : P_MOUTH;
-                }
-            }
-        }
-    }
-
-    draw_accessories(s_row, src);
-}
-
-static void build_source(void)
-{
-    memcpy(s_src, LLAMA_PX, sizeof s_src);
-    for (int y = 0; y < S; y++) {
-        overlay_row(&s_src[y * S], y);
-    }
-}
-
-/*
- * Fila sy del cuadro: cada punto toma el color del sprite (ya con ojos, boca
- * y accesorios) desde donde lo corre el movimiento. El corrimiento cambia de a
- * poco de una parte a otra, asi el cuello se dobla en vez de cortarse.
- */
-static void compose_row(uint8_t *s_row, int sy)
-{
-    const mot_t *m = &f.m;
-    float y = (float)sy;
-    float row_dy = m->gy - m->k * (FEET_Y - y) - (y < HIPS_Y ? m->kb * (HIPS_Y - y) : 0);
-    float wh_y = sstep(NECK_Y + 2, 68, y);              /* cabeza y cuello */
-    float head_dx = m->hx + m->tilt * (NECK_Y - y) / 88;
-    float we = y < 28 ? sstep(28, 6, y) : 0;            /* orejas */
-    float wt_y = sstep(82, 92, y) * sstep(134, 124, y); /* cola */
-    float wl = y > 150 ? sstep(152, 178, y) : 0;        /* patas */
-    for (int x = 0; x < S; x++) {
-        float dx = m->gx - 0.5f * m->k * (x - BODY_X), dy = row_dy;
-        if (wh_y > 0 && x > 86) {
-            float w = wh_y * sstep(86, 100, x);
-            dx += w * head_dx;
-            dy += w * m->hy;
-            if (we > 0) {
-                dx += we * (x < 125 ? m->e1 : m->e2);
-                dy += we * m->ey;
-            }
-        }
-        if (wt_y > 0 && x < 70) {
-            float w = wt_y * sstep(68, 42, x);
-            dx += w * m->tail;
-            dy += w * m->tail_y;
-        }
-        if (wl > 0) {
-            dy -= wl * m->leg[x < 67 ? 0 : x < 92 ? 1 : x < 114 ? 2 : 3];
-        }
-        int sx = (int)floorf(x - dx + 0.5f), syy = (int)floorf(y - dy + 0.5f);
-        s_row[x] = (unsigned)sx < S && (unsigned)syy < S ? s_src[syy * S + sx] : 0;
-    }
-
-    /* Particulas (no se mueven con el cuerpo). */
-    for (int i = 0; i < f.nparts; i++) {
-        const part_t *q = &f.part[i];
-        float d = sy - q->y;
-        if (fabsf(d) > q->r) {
-            continue;
-        }
-        float w = sqrtf(q->r * q->r - d * d);
-        for (int x = (int)(q->x - w + 0.5f); x <= (int)(q->x + w + 0.5f); x++) {
-            if ((unsigned)x < S && (!s_row[x] || q->c >= P_ACC0)) {
-                s_row[x] = q->c;
-            }
-        }
-    }
-
-}
-
-
-static inline int clamp_s(int v)
-{
-    return v < 0 ? 0 : (v >= S ? S - 1 : v);
-}
-
-/* Para muse_pixel_cell_rgb565 (tarea de la interfaz). */
-static inline const uint8_t *cached_row(int sy)
-{
-    sy = clamp_s(sy);
-    int k = sy % NCACHE;
-    if (s_cache_y[k] != sy || s_cache_frame[k] != f.frame) {
-        compose_row(s_cache[k], sy);
-        s_cache_y[k] = sy;
-        s_cache_frame[k] = f.frame;
-    }
-    return s_cache[k];
-}
-
-/* Para muse_pixel_scale: un buffer por llamada, que reusa la fila si se repite. */
-typedef struct {
-    uint8_t px[S];
-    int y;
-} rowbuf_t;
-
-static inline const uint8_t *row_at(rowbuf_t *b, int sy)
-{
-    sy = clamp_s(sy);
-    if (b->y != sy) {
-        compose_row(b->px, sy);
-        b->y = sy;
-    }
-    return b->px;
-}
-
-/* Al arrancar, cada punto aparece cuando le toca. */
+/* Al arrancar, cada celda aparece cuando le toca. */
 static inline bool built(int cx, int cy)
 {
     return f.build >= 1 || (hash2(cx, cy) & 0xffff) < (uint32_t)(f.build * 65536);
@@ -897,97 +1143,57 @@ static inline bool built(int cx, int cy)
 
 static inline bool twinkles(int cx, int cy)
 {
-    return ((hash2(cx, cy) >> 8) + (uint32_t)(f.t * 6)) % 23 == 0;
+    return ((hash2(cx, cy) >> 8) + (uint32_t)(f.t * 5)) % 29 == 0;
 }
 
-/*
- * La interfaz redibuja solo las celdas (de una grilla de 64x64) que cambiaron
- * desde el cuadro anterior. Sin esta funcion mira un solo pixel por celda y
- * se le escapan los detalles finos de este sprite, que dejan restos en
- * pantalla. Aca cada celda devuelve una firma de todo lo que se dibuja en
- * ella: sirve para comparar, no es un color.
- */
 uint16_t muse_pixel_cell_rgb565(int cx, int cy)
 {
-    if ((unsigned)cx >= MUSE_PX_W || (unsigned)cy >= MUSE_PX_H) {
+    if ((unsigned)cx >= G || (unsigned)cy >= G) {
         return 0;
     }
-    uint32_t h = (2166136261u ^ s_pal_gen) * 16777619u;
-    /* Con margen: los estilos de puntos toman el color del centro de cada
-     * punto, que puede caer en la fila o columna de al lado. */
-    const int k = S / MUSE_PX_W, m = s_style == STYLE_SMOOTH ? 1 : 2;
-    for (int y = cy * k - m; y < cy * k + k + m; y++) {
-        const uint8_t *row = cached_row(y);
-        for (int x = cx * k - m; x < cx * k + k + m; x++) {
-            h = (h ^ row[clamp_s(x)]) * 16777619u;
-        }
+    uint8_t c = s_grid[cy * G + cx];
+    if (!c || !built(cx, cy)) {
+        return 0;
     }
-    if (s_style != STYLE_SMOOTH || f.build < 1) {
-        /* Lo que depende del pixel de pantalla: puntos que titilan o que
-         * todavia no aparecieron. */
-        int P = s_style == STYLE_PARTICLES ? (s_size >= 150 ? 3 : 2) : s_style == STYLE_PIXELS ? 4 : 3;
-        int y0 = (cy * s_size + MUSE_PX_H - 1) / MUSE_PX_H, y1 = ((cy + 1) * s_size + MUSE_PX_H - 1) / MUSE_PX_H;
-        int x0 = (cx * s_size + MUSE_PX_W - 1) / MUSE_PX_W, x1 = ((cx + 1) * s_size + MUSE_PX_W - 1) / MUSE_PX_W;
-        for (int y = y0 / P; y <= (y1 - 1) / P; y++) {
-            for (int x = x0 / P; x <= (x1 - 1) / P; x++) {
-                uint32_t b = (s_style == STYLE_PARTICLES && twinkles(x, y)) | (uint32_t)built(x, y) << 1;
-                h = (h ^ b) * 16777619u;
-            }
-        }
+    uint16_t v = s_pal[c];
+    if (s_style == STYLE_PARTICLES && c < P_ACC0 && twinkles(cx, cy)) {
+        v = s_dim[c];
     }
-    return (uint16_t)(h ^ (h >> 16));
+    /* Un cambio de paleta (apagarse, otro pelaje) redibuja todo. */
+    return v ^ (uint16_t)(s_pal_gen * 0x9e37u);
 }
 
 void muse_pixel_scale(uint16_t *dst, int stride_px, int x0, int x1, int y0, int y1)
 {
     const int size = s_size;
     const uint16_t bg = s_pal[0];
-    rowbuf_t rb = { .y = -1 };
     for (int y = y0; y <= y1; y++, dst += stride_px) {
         uint16_t *o = dst;
-        if (s_style == STYLE_SMOOTH) {
-            const uint8_t *row = row_at(&rb, y * S / size);
-            for (int x = x0; x <= x1; x++) {
-                uint8_t c = row[clamp_s(x * S / size)];
-                *o++ = c && built(x / 3, y / 3) ? s_pal[c] : bg;
-            }
-        } else if (s_style == STYLE_PARTICLES) {
-            const int P = size >= 150 ? 3 : 2;
-            int cy = y / P, ly = y % P;
-            if (ly == P - 1) {
-                for (int x = x0; x <= x1; x++) {
-                    *o++ = bg;
-                }
+        int cy = y * G / size;
+        bool row_edge = (y + 1) * G / size != cy;   /* ultima fila de la celda */
+        bool row_first = y == 0 || (y - 1) * G / size != cy;
+        const uint8_t *row = &s_grid[(cy < G ? cy : G - 1) * G];
+        for (int x = x0; x <= x1; x++) {
+            int cx = x * G / size;
+            uint8_t c = cx < G ? row[cx] : 0;
+            if (!c || !built(cx, cy)) {
+                *o++ = bg;
                 continue;
             }
-            const uint8_t *row = row_at(&rb, (cy * P + P / 2) * S / size);
-            for (int x = x0; x <= x1; x++) {
-                int cx = x / P;
-                if (x % P == P - 1) {
-                    *o++ = bg;
-                    continue;
-                }
-                uint8_t c = row[clamp_s((cx * P + P / 2) * S / size)];
-                if (!c || !built(cx, cy)) {
-                    *o++ = bg;
-                    continue;
-                }
-                /* Titilan: algunos puntos se apagan un poco, cambiando con el tiempo. */
-                bool twinkle = c < P_ACC0 && twinkles(cx, cy);
-                *o++ = twinkle ? s_dim[c] : s_pal[c];
-            }
-        } else {
-            const int P = 4;
-            int cy = y / P, ly = y % P;
-            const uint8_t *row = row_at(&rb, (cy * P + P / 2) * S / size);
-            for (int x = x0; x <= x1; x++) {
-                int cx = x / P;
-                uint8_t c = row[clamp_s((cx * P + P / 2) * S / size)];
-                if (!c || !built(cx, cy)) {
+            bool col_edge = (x + 1) * G / size != cx;
+            if (s_style == STYLE_PARTICLES) {
+                bool col_first = x == 0 || (x - 1) * G / size != cx;
+                /* Un punto redondeado: sin la ultima fila y columna, y sin
+                 * la esquina de arriba a la izquierda. */
+                if (row_edge || col_edge || (row_first && col_first)) {
                     *o++ = bg;
                 } else {
-                    *o++ = (x % P == P - 1 || ly == P - 1) ? s_dim[c] : s_pal[c];
+                    *o++ = c < P_ACC0 && twinkles(cx, cy) ? s_dim[c] : s_pal[c];
                 }
+            } else if (s_style == STYLE_PIXELS && (row_edge || col_edge)) {
+                *o++ = s_dim[c];
+            } else {
+                *o++ = s_pal[c];
             }
         }
     }

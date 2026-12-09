@@ -2,35 +2,35 @@
  * Pelajes, accesorios y combinaciones ("looks") de la llama. Lo usa
  * muse_pixel.c. Para sumar un diseno alcanza con editar este archivo.
  *
- * Coordenadas: las del sprite de 192x192 (llama_sprite.inc). La cabeza mira a
- * la derecha: ojo cercano en (121,50), ojo lejano en (146,48), boca en
- * (140,65), orejas en x 102..116 y 139..150 (puntas en y 5), cuello en y 76..86.
+ * La llama se dibuja en una grilla de 64x64 celdas. Coordenadas de la cabeza,
+ * que se mueven y giran con ella (en pantalla quedan HEAD_DROP celdas mas
+ * abajo): centro (32,21), ojos en (26,21) y (38,21), hocico en (32,27),
+ * orejas con base en (22,13) y (42,13), copete en (32,10). Las patas apoyan
+ * en y 61.
  */
 
 /* ---- pelajes -------------------------------------------------------------
- * Recolorean la lana del sprite (los colores calidos y saturados): tono nuevo
- * (-1 deja el original), saturacion y brillo en porcentaje y un aclarado
- * fijo (0..255). La cara crema, los ojos, el rosa de las orejas y las pezunas
- * no cambian. */
+ * El color de la lana: de el salen las cuatro luces y el contorno. La cara
+ * crema, los ojos y el rosa de las orejas no cambian. */
 typedef struct {
     const char *name;
-    int16_t hue;
-    uint8_t sat_pct, val_pct, lift;
+    uint32_t wool;
 } llama_skin_t;
 
 static const llama_skin_t LLAMA_SKINS[] = {
-    { "caramelo", -1, 100, 100, 0 },
-    { "nieve", 38, 16, 108, 40 },
-    { "chocolate", 22, 92, 60, 0 },
-    { "plata", 220, 8, 98, 18 },
-    { "rosa", 342, 42, 108, 14 },
-    { "menta", 158, 38, 104, 10 },
-    { "lavanda", 262, 34, 106, 14 },
+    { "caramelo", 0xd58a45 },
+    { "nieve", 0xf2ebe0 },
+    { "chocolate", 0x7d4b2c },
+    { "plata", 0xb6b9c6 },
+    { "rosa", 0xf2a3bf },
+    { "menta", 0x92d9c2 },
+    { "lavanda", 0xbda2ea },
 };
 #define LLAMA_NSKINS ((int)(sizeof LLAMA_SKINS / sizeof LLAMA_SKINS[0]))
 
 /* ---- colores de los accesorios -------------------------------------------
- * Cada letra de los dibujos es un color de esta tabla; '.' es transparente. */
+ * Cada letra de los dibujos es un color de esta tabla; '.' es transparente.
+ * Las mayusculas que no estan aca (E, W, M, T, O, B, H) son de la cara. */
 static const char LLAMA_ACC_CHARS[] = "kwyorbpPqgtcdsLRC";
 static const uint32_t LLAMA_ACC_RGB[] = {
     0x2b1a1e, /* k contorno */
@@ -54,10 +54,10 @@ static const uint32_t LLAMA_ACC_RGB[] = {
 #define LLAMA_NACC_COLORS ((int)(sizeof LLAMA_ACC_RGB / sizeof LLAMA_ACC_RGB[0]))
 
 /* ---- accesorios ----------------------------------------------------------
- * Dibujos de pixel art: w x h celdas de sc x sc pixeles del sprite, con la
- * esquina de arriba a la izquierda en (x, y). Se mueven con la llama.
- * Los que tienen rows == NULL se dibujan por codigo (la bufanda, que sigue
- * la forma del cuello). */
+ * Dibujos de w x h celdas con la esquina de arriba a la izquierda en (x, y),
+ * en coordenadas de la cabeza (frame CABEZA) o de la cara, que ademas se corre
+ * cuando la llama mira a un costado (frame CARA). La bufanda (rows == NULL) se
+ * dibuja por codigo alrededor del cuello. */
 enum {
     ACC_GORRO = 1u << 0,
     ACC_CORONA = 1u << 1,
@@ -66,63 +66,58 @@ enum {
     ACC_ANTEOJOS = 1u << 4,
     ACC_BUFANDA = 1u << 5,
 };
+enum { FRAME_CABEZA, FRAME_CARA };
 
 typedef struct {
     const char *name;
     uint32_t bit;
-    int16_t x, y;
-    uint8_t sc, w, h;
+    uint8_t frame;
+    int8_t x, y;
+    uint8_t w, h;
     const char *rows;
 } llama_acc_t;
 
 static const llama_acc_t LLAMA_ACCS[] = {
-    /* Gorro de fiesta, entre las orejas. */
-    { "gorro", ACC_GORRO, 117, 0, 2, 11, 11,
-      "....www...."
-      ".....k....."
-      "....ktk...."
-      "....kyk...."
-      "...kttck..."
-      "...kccck..."
-      "..kccycck.."
-      "..ktttttk.."
-      ".ktttyttck."
-      ".kcccccccck"
-      "kkkkkkkkkkk" },
+    /* Gorro de fiesta, sobre el copete. */
+    { "gorro", ACC_GORRO, FRAME_CABEZA, 29, -1, 7, 9,
+      "...w..."
+      "..www.."
+      "...k..."
+      "..ktk.."
+      "..kyk.."
+      ".kttck."
+      ".kccyk."
+      "kttyttk"
+      "kkkkkkk" },
     /* Corona. */
-    { "corona", ACC_CORONA, 120, 9, 2, 9, 6,
+    { "corona", ACC_CORONA, FRAME_CABEZA, 28, 3, 9, 5,
       "y...y...y"
       "yy.yyy.yy"
       "yyyyyyyyy"
-      "yryybyyry"
-      "yyyyyyyyy"
+      "yrybybyry"
       "ooooooooo" },
-    /* Mono en la oreja lejana. */
-    { "mono", ACC_MONO, 137, 15, 2, 9, 5,
-      "kk.....kk"
-      "kPkk.kkpk"
-      "kpPpqpppk"
-      "kppkk.kpk"
-      "kk.....kk" },
-    /* Flor en la oreja cercana. */
-    { "flor", ACC_FLOR, 99, 17, 2, 7, 7,
-      "..p.p.."
-      ".pPpPp."
-      "pPyyyPp"
-      ".pyoyp."
-      "pPyyyPp"
-      ".pPpPp."
-      "..p.p.." },
-    /* Anteojos de sol, sobre los dos ojos (tapan el parpadeo). */
-    { "anteojos", ACC_ANTEOJOS, 106, 44, 2, 24, 6,
-      "...kkkkkkkkkk....kkkkkk."
-      "kkkkdsddddddkkkkkkdsddkk"
-      "...ksdddddddk....kddddk."
-      "...kddddddddk....kddddk."
-      "....kddddddk......kddk.."
-      ".....kkkkkk.......kk...." },
+    /* Mono en la oreja derecha. */
+    { "mono", ACC_MONO, FRAME_CABEZA, 40, 8, 7, 4,
+      "kk...kk"
+      "kPpkpPk"
+      "kppkppk"
+      "kk...kk" },
+    /* Flor en la oreja izquierda. */
+    { "flor", ACC_FLOR, FRAME_CABEZA, 17, 8, 5, 5,
+      ".p.p."
+      "ppypp"
+      ".yoy."
+      "ppypp"
+      ".p.p." },
+    /* Anteojos de sol, sobre los dos ojos. */
+    { "anteojos", ACC_ANTEOJOS, FRAME_CARA, 21, 18, 23, 5,
+      "..kkkkkkk.....kkkkkkk.."
+      "kkkdsdddkkkkkkkdsdddkkk"
+      "..ksddddk.....ksddddk.."
+      "..kdddddk.....kdddddk.."
+      "...kkkkk.......kkkkk..." },
     /* Bufanda a rayas, dibujada por codigo. */
-    { "bufanda", ACC_BUFANDA, 0, 0, 0, 0, 0, NULL },
+    { "bufanda", ACC_BUFANDA, FRAME_CABEZA, 0, 0, 0, 0, NULL },
 };
 #define LLAMA_NACCS ((int)(sizeof LLAMA_ACCS / sizeof LLAMA_ACCS[0]))
 
