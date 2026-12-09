@@ -1,0 +1,13 @@
+# La voz de la llama con Gemini Live (Google), en lugar de Muse.
+# Sin CONFIG_LLAMA_GEMINI no compila nada.
+set(srcs)
+if(CONFIG_LLAMA_GEMINI)
+    list(APPEND srcs "llama_gemini.c" "llama_voice.c" "gemini_proto.c")
+endif()
+
+idf_component_register(
+    SRCS ${srcs}
+    INCLUDE_DIRS "include"
+    PRIV_INCLUDE_DIRS "."
+    PRIV_REQUIRES muse muse_restart muse_gadget_ble esp_wifi esp_netif esp_event esp_timer nvs_flash lwip mbedtls
+)

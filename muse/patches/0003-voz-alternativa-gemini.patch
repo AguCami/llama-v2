@@ -1,0 +1,84 @@
+diff --git a/esp32/components/muse/muse_app.c b/esp32/components/muse/muse_app.c
+index a9b1397..c72dd4d 100644
+--- a/esp32/components/muse/muse_app.c
++++ b/esp32/components/muse/muse_app.c
+@@ -102,6 +102,13 @@ static void on_setting(muse_setting_t what)
+ 
+ const muse_board_t *muse_board;
+ 
++static esp_err_t (*s_voice_start)(void *queue);
++
++void muse_app_set_voice(esp_err_t (*start)(void *queue))
++{
++    s_voice_start = start;
++}
++
+ void muse_app_run(const muse_board_t *board)
+ {
+     muse_board = board;
+@@ -155,7 +162,7 @@ void muse_app_run(const muse_board_t *board)
+      * 1.75C with live voice calls). The home shows as soon as it's drawable
+      * (fast start): no fixed hold for the boot animation. */
+     bool has_audio = board->audio_init || board->mic_init;
+-    esp_err_t voice_rc = has_audio ? muse_voice_start(q) : ESP_OK;
++    esp_err_t voice_rc = !has_audio ? ESP_OK : s_voice_start ? s_voice_start(q) : muse_voice_start(q);
+     if (!has_audio) {
+         ESP_LOGI(TAG, "display-only board: no microphone or speaker");
+         muse_state_set_mode(MUSE_MODE_IDLE);
+diff --git a/esp32/components/muse/muse_board.h b/esp32/components/muse/muse_board.h
+index bb865f7..ef2d089 100644
+--- a/esp32/components/muse/muse_board.h
++++ b/esp32/components/muse/muse_board.h
+@@ -323,6 +323,10 @@ extern const muse_board_t *muse_board;
+ 
+ /* Starts everything and returns; Home Link's app_main() calls it. */
+ void muse_app_run(const muse_board_t *board);
++/* Another voice in place of Muse's (muse_voice_start), such as a gadget that
++ * talks to another assistant: set before muse_app_run(). start gets the input
++ * queue (a QueueHandle_t of muse_input_event_t), as muse_voice_start does. */
++void muse_app_set_voice(esp_err_t (*start)(void *queue));
+ 
+ /* The board selected by CONFIG_MUSE_BOARD_* (boards/). */
+ const muse_board_t *muse_board_get(void);
+diff --git a/esp32/main/CMakeLists.txt b/esp32/main/CMakeLists.txt
+index f8ce30c..f4cf1f0 100644
+--- a/esp32/main/CMakeLists.txt
++++ b/esp32/main/CMakeLists.txt
+@@ -97,6 +97,8 @@ set(GADGET_REQUIRES
+     muse
+     muse_gadget_ble
+     muse_image_id
++    # The llama's Gemini voice (CONFIG_LLAMA_GEMINI); without it it builds nothing.
++    llama_gemini
+     # WebAssembly apps (CONFIG_MUSE_WASM_APPS); without them it builds nothing.
+     muse_apps
+     # The M5Stack CoreMatrix's board support; it builds nothing on other boards.
+diff --git a/esp32/main/main.c b/esp32/main/main.c
+index ee1d20f..e57774a 100644
+--- a/esp32/main/main.c
++++ b/esp32/main/main.c
+@@ -40,6 +40,9 @@
+ #if CONFIG_MUSE_ENABLED
+ #include "muse_charge_dark.h"
+ #include "muse_glue.h"
++#if CONFIG_LLAMA_GEMINI
++#include "llama_gemini.h"
++#endif
+ #else
+ #include "button.h"
+ #endif
+@@ -162,6 +165,14 @@ void app_main(void) {
+     return;
+ #endif
+     muse_boot_mark("guard");
++#if CONFIG_LLAMA_GEMINI
++    /* The llama talks to Gemini Live instead of Muse: no Home Link, no Muse
++     * app (components/llama_gemini). SAFE mode keeps Link for recovery. */
++    if (muse_bootguard_mode() != MUSE_BOOT_SAFE) {
++        llama_gemini_app_main();
++        return;
++    }
++#endif
+ #if CONFIG_MUSE_ENABLED
+     muse_glue_start();   /* the board's SAFE key watch first (muse_bootguard_entry_watch) */
+ #else

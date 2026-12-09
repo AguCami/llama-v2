@@ -1,0 +1,42 @@
+menu "Llama: voz con Gemini"
+
+    config LLAMA_GEMINI
+        bool "Hablar con Gemini Live (Google) en lugar de Muse"
+        depends on MUSE_ENABLED
+        default y
+        help
+            La llama conversa con Gemini Live usando la API gratuita de Google,
+            sin la app Muse ni una cuenta de Meta. El Wi-Fi se configura en
+            Ajustes de la pantalla y la clave de la API por la consola USB
+            (>gemini.key=...). Sin esto, el gadget usa Muse como siempre.
+
+    config LLAMA_GEMINI_API_KEY
+        string "Clave de la API de Gemini (opcional)"
+        depends on LLAMA_GEMINI
+        default ""
+        help
+            Queda dentro del firmware: mejor cargarla por la consola USB con
+            >gemini.key=TU_CLAVE, que la guarda en la memoria del aparato.
+            Se saca gratis en https://aistudio.google.com/apikey
+
+    config LLAMA_GEMINI_MODEL
+        string "Modelo de Gemini Live"
+        depends on LLAMA_GEMINI
+        default "gemini-3.1-flash-live-preview"
+
+    config LLAMA_GEMINI_VOICE
+        string "Voz"
+        depends on LLAMA_GEMINI
+        default "Puck"
+        help
+            Una de las voces de Gemini: Puck, Kore, Charon, Fenrir, Aoede,
+            Leda, Orus, Zephyr...
+
+    config LLAMA_TZ
+        string "Zona horaria (formato POSIX)"
+        depends on LLAMA_GEMINI
+        default "ART3"
+        help
+            ART3 es Argentina (UTC-3, sin horario de verano).
+
+endmenu

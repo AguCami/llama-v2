@@ -35,6 +35,8 @@
 #include "muse_pixel.h"
 
 #include <math.h>
+#include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -377,6 +379,7 @@ typedef struct {
 static bool inside(const shape_t *s, float lx, float ly, float *nx, float *ny, bool *hoof)
 {
     *hoof = false;
+    *nx = *ny = 0;
     if (s->kind == SH_ELLIPSE) {
         float u = (lx - s->cx) / s->rx, v = (ly - s->cy) / s->ry;
         float d = u * u + v * v;
@@ -1075,6 +1078,42 @@ static void save_look(void)
 #endif
 }
 
+/* ---- looks desde otros modulos (la voz de Gemini: "cambiate el gorro") ---- */
+
+#define LOOK_NONE (-2)
+static atomic_int s_look_req = LOOK_NONE;
+
+/* Pide un look (-1: el siguiente); se aplica en el proximo cuadro. Cualquier tarea. */
+void llama_avatar_set_look(int look)
+{
+    atomic_store(&s_look_req, look < 0 ? -1 : look % LLAMA_NLOOKS);
+}
+
+int llama_avatar_look(void)
+{
+    return s_look;
+}
+
+/* Los looks en palabras: "0: caramelo; 1: caramelo con bufanda; ...". */
+size_t llama_avatar_describe_looks(char *out, size_t cap)
+{
+    size_t o = 0;
+    out[0] = 0;
+    for (int i = 0; i < LLAMA_NLOOKS && o + 1 < cap; i++) {
+        const llama_look_t *l = &LLAMA_LOOKS[i];
+        int n = snprintf(out + o, cap - o, "%s%d: %s", i ? "; " : "", i, LLAMA_SKINS[l->skin % LLAMA_NSKINS].name);
+        o += n > 0 ? (size_t)n : 0;
+        int k = 0;
+        for (int a = 0; a < LLAMA_NACCS && o + 1 < cap; a++) {
+            if (l->accs & LLAMA_ACCS[a].bit) {
+                n = snprintf(out + o, cap - o, "%s%s", k++ ? " y " : " con ", LLAMA_ACCS[a].name);
+                o += n > 0 ? (size_t)n : 0;
+            }
+        }
+    }
+    return o < cap ? o : cap - 1;
+}
+
 /* Tres toques seguidos (cada uno sube muse_state_happy_seq) cambian el look. */
 static bool check_triple_tap(float t)
 {
@@ -1112,8 +1151,9 @@ void muse_pixel_render(const muse_pose_t *mp)
     if (f.frame == 0) {
         load_look();
     }
-    if (check_triple_tap(t)) {
-        apply_look(s_look + 1);
+    int req = atomic_exchange(&s_look_req, LOOK_NONE);
+    if (check_triple_tap(t) || req != LOOK_NONE) {
+        apply_look(req >= 0 ? req : s_look + 1);
         save_look();
         s_look_t = t;
         relook = true;

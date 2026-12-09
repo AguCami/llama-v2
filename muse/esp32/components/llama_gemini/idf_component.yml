@@ -1,0 +1,6 @@
+dependencies:
+  idf:
+    version: ">=5.5"
+  # Las mismas versiones que pide main/ del SDK.
+  espressif/esp_websocket_client: "~1.2"
+  espressif/cjson: "~1.7"

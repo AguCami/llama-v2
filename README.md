@@ -4,9 +4,13 @@ Este repositorio adapta el SDK abierto de Meta para gadgets Muse
 ([facebookincubator/muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk),
 licencia Apache-2.0) a la placa **Waveshare ESP32-S3-Touch-LCD-1.83** (SKU 32790).
 
-Con el firmware de Muse la placa se empareja con la app Muse por BLE, se une al
-Wi-Fi y muestra el avatar con interfaz táctil. Con el botón BOOT le hablás y la
-respuesta sale por el parlante.
+La placa muestra el avatar con interfaz táctil. Mantenés apretado el botón BOOT
+(o la pantalla), le hablás, y la respuesta sale por el parlante con subtítulos.
+
+Por defecto **la voz es Gemini Live, con la API gratuita de Google**, en lugar de
+Muse: no hace falta la app Muse (que no está en todos los países) ni una cuenta de
+Meta. El Wi-Fi se elige en Ajustes de la pantalla. Con `CONFIG_LLAMA_GEMINI`
+apagado vuelve a ser un gadget Muse común, que se empareja con la app por BLE.
 
 ![Pantallas de Muse a 240×284](muse/docs/img/pantallas.png)
 
@@ -31,6 +35,8 @@ El SDK original no trae esta placa. Lo que agrega este repo está en [`muse/`](m
 | `muse/esp32/devices/sdkconfig.muse-waveshare-s3-lcd183` | Configuración de ESP-IDF para la placa (PSRAM octal, 16 MB de flash, USB) |
 | `muse/patches/0001-registrar-waveshare-s3-lcd183.patch` | Registra la placa en el Kconfig, el CMake, los componentes y las herramientas del SDK |
 | `muse/patches/0002-simulador-capturas-en-escenario.patch` | Agrega al simulador `shot=ARCHIVO`, para sacar capturas en medio de un escenario |
+| `muse/patches/0003-voz-alternativa-gemini.patch` | Deja que otra voz reemplace a la de Muse (`muse_app_set_voice`) y arranca la de Gemini en lugar de Home Link |
+| `muse/esp32/components/llama_gemini/` | La voz con Gemini Live: Wi-Fi propio, sesión por WebSocket, micrófono, parlante, subtítulos y funciones (look, batería, hora, volumen) |
 | `muse/esp32/components/muse/avatar/` | La llama: pixel art dibujado por código y animado por partes, con pelajes y accesorios intercambiables (tres toques la cambian) |
 | `muse/tools/` | Grabación de la demo en el simulador |
 | `muse/UPSTREAM` | Commit del SDK de Meta sobre el que se aplica |
@@ -55,7 +61,21 @@ cd muse/muse-gadget-sdk/esp32 && tools/muse/board.sh build lcd183
 tools/muse/board.sh flash lcd183
 ```
 
-Después:
+Después, con la voz de Gemini (la opción por defecto):
+
+1. Sacá una clave gratis de la API de Gemini en <https://aistudio.google.com/apikey>.
+2. En la placa, andá a Ajustes > Wi-Fi y elegí tu red.
+3. Cargá la clave por la consola USB (por ejemplo con `idf.py monitor`),
+   escribiendo esta línea y Enter:
+
+   ```text
+   >gemini.key=TU_CLAVE
+   ```
+
+   Queda guardada en la placa. `>gemini?` muestra el estado.
+4. Mantené apretado BOOT o la pantalla, hablá, y soltá.
+
+Con Muse en lugar de Gemini (`CONFIG_LLAMA_GEMINI` apagado en `menuconfig`):
 
 1. Sacá un token del SDK en <https://gadgets.muse.ai/settings/sdk-tokens>.
    Todo gadget lo necesita para emparejarse.

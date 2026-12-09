@@ -7,6 +7,10 @@ repo. `setup.sh` lo clona en el commit de `UPSTREAM`, copia encima el árbol
 `esp32/` de esta carpeta (la placa y el avatar) y aplica los parches de
 `patches/`. La copia queda en `muse/muse-gadget-sdk/`, que git ignora.
 
+Además del SDK, este repo suma su propio componente,
+`esp32/components/llama_gemini/`: la voz con Gemini Live en lugar de Muse (ver
+[Voz: Gemini](#voz-gemini-en-lugar-de-muse)).
+
 Así el repo guarda solo lo nuestro y es fácil pasar a una versión nueva del
 SDK: cambiás el commit en `UPSTREAM`, corrés `setup.sh --fresh` y, si el
 parche ya no aplica, lo regenerás.
@@ -68,6 +72,60 @@ avatares propios y que git ignora allá; acá sí se guarda).
   da a la interfaz una firma por celda para que redibuje justo lo que
   cambió. Sin eso quedaban restos en pantalla.
 
+## Voz: Gemini en lugar de Muse
+
+La app Muse no está en todos los países (en Argentina no aparece en el Play
+Store), así que por defecto la llama conversa con **Gemini Live**, la API de
+voz en tiempo real de Google, que tiene un nivel gratuito. Está en
+`esp32/components/llama_gemini/` y se apaga con `CONFIG_LLAMA_GEMINI`
+(menú "Llama: voz con Gemini" de `menuconfig`).
+
+- **Cómo se usa:** mantenés apretado BOOT o la pantalla, hablás y soltás. La
+  llama escucha (orejas paradas), piensa (muestra lo que entendió) y contesta
+  con voz, con la boca al ritmo y subtítulos. Si apretás mientras habla, se
+  calla y te escucha. Un toque corto la hace saltar, como siempre.
+- **Puesta en marcha:**
+  1. Una clave gratis de <https://aistudio.google.com/apikey>.
+  2. Ajustes > Wi-Fi en la pantalla, o por la consola
+     `>llama.wifi=RED,CLAVE`.
+  3. La clave por la consola USB: `>gemini.key=TU_CLAVE`. Queda guardada en
+     la placa (NVS). También se puede poner en `CONFIG_LLAMA_GEMINI_API_KEY`,
+     pero entonces queda dentro del firmware.
+  4. `>gemini?` dice si hay clave, si la sesión está abierta y el último
+     error que mandó Google.
+- **Qué puede hacer además de conversar** (funciones que Gemini llama solo):
+  cambiar el look de la llama ("ponete la corona"), decir la batería, la
+  fecha y la hora (por internet, zona `CONFIG_LLAMA_TZ`, Argentina por
+  defecto) y cambiar el volumen.
+- **Personalidad:** una llamita que habla en rioplatense, con respuestas
+  cortas para el parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
+- **Modelo y voz:** `CONFIG_LLAMA_GEMINI_MODEL`
+  (`gemini-3.1-flash-live-preview`) y `CONFIG_LLAMA_GEMINI_VOICE` (`Puck`).
+- **Cómo funciona por dentro:**
+  - El parche `0003` agrega `muse_app_set_voice()` al SDK, para que otra voz
+    tome los eventos del botón en lugar de `muse_voice.c`. En `main.c`, con
+    Gemini se arranca `llama_gemini_app_main()` en lugar de Home Link: no hay
+    BLE ni cuenta de Meta. El modo seguro (SAFE) sigue usando Home Link para
+    recuperarse.
+  - `llama_gemini.c` maneja el Wi-Fi con la red que guarda Ajustes, la hora
+    (SNTP) y la consola.
+  - `llama_voice.c` abre un WebSocket a
+    `generativelanguage.googleapis.com` cuando apretás y lo deja abierto 2
+    minutos. Lo que decís mientras conecta se guarda y se manda apenas está
+    lista. El botón marca el principio y el fin de lo que decís
+    (`activityStart` y `activityEnd`), así una pausa no te corta.
+  - Gemini contesta a 24 kHz y el parlante va a 16 kHz: se convierte con un
+    filtro pasabajos.
+  - `gemini_proto.c` arma y lee los mensajes, sin nada de la placa. Su
+    prueba corre en la PC:
+
+    ```bash
+    cd esp32/components/llama_gemini/tests && cc -I.. -I<cJSON> test_gemini_proto.c ../gemini_proto.c <cJSON>/cJSON.c -lm -o t && ./t
+    ```
+
+- **Qué no hace:** no funciona sin internet, y no tiene la memoria de una
+  cuenta de Meta. Recuerda la charla mientras la sesión está abierta.
+
 ## Hardware y de dónde salió cada dato
 
 Los pines salen del BSP oficial de Waveshare
@@ -91,7 +149,7 @@ Muse no los usa todavía.
 
 ## Controles
 
-- **BOOT:** mantenelo apretado para hablar. También confirma el emparejamiento.
+- **BOOT:** mantenelo apretado para hablar. Con Muse, también confirma el emparejamiento.
 - **PWR:** botón auxiliar del menú. Para apagar la placa usá la opción de apagado (Power off) en Ajustes,
   y para prenderla de nuevo, PWR.
 - **Pantalla táctil:** abre Ajustes y navega la interfaz.
@@ -114,6 +172,11 @@ Verificado:
   ```bash
   MUSE_SIM_BOARD=lcd183 build/muse_simulator
   ```
+
+- La voz de Gemini, en la PC: los mensajes que arma `gemini_proto.c` pasan su
+  prueba y la validación con los tipos de la biblioteca oficial `google-genai`.
+  `llama_voice.c` y `llama_gemini.c` compilan sin avisos contra los
+  encabezados reales del SDK.
 
 **Sin verificar.** No hubo ESP-IDF para compilar ni placa para probar:
 
