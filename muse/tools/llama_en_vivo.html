@@ -142,7 +142,17 @@ async function down(e) {
     for (const m of pending) ws.send(m);
     pending = null;
     if (talking) estado.textContent = "Te escucho…";
-  } catch (err) { add("err", "Error: " + err.message); talking = false; ptt.classList.remove("on"); }
+  } catch (err) {
+    talking = false; ptt.classList.remove("on");
+    if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+      estado.textContent = "Sin permiso para el micrófono";
+      if (!document.querySelector(".mic")) add("err mic", window.top !== window
+        ? "Esta vista no deja usar el micrófono. Descargá el archivo y abrilo directo en Chrome."
+        : "Chrome bloqueó el micrófono. Tocá el ícono a la izquierda de la dirección, permití el micrófono y recargá la página.");
+    } else if (err.name === "NotFoundError") {
+      estado.textContent = "No encuentro un micrófono"; add("err", "No hay ningún micrófono conectado.");
+    } else { estado.textContent = "Error"; add("err", "Error: " + err.message); }
+  }
 }
 function up(e) {
   e.preventDefault(); if (!talking) return;
