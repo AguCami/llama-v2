@@ -1,0 +1,48 @@
+diff --git a/esp32/components/muse/muse_settings_ui.c b/esp32/components/muse/muse_settings_ui.c
+index cec14f6..bccc725 100644
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -1259,8 +1259,9 @@ static void build_text_page(lv_obj_t *tile)
+     /* The keys out to the screen's edges, and the rest squeezed in above them:
+      * the back arrow beside the field, the title over both. */
+     int top = text_y(98);
+-    if (narrow_panel()) {
+-        /* Portrait panels need a header inside the screen, not the round layout. */
++    if (!muse_board->round) {
++        /* Flat panels need a header inside the screen, not the round layout:
++         * scaled for a 466 circle, the field lands above a 284-tall screen. */
+         lv_obj_set_style_text_font(s_text_title, settings_font(&lv_font_montserrat_16), 0);
+         single_line(s_text_title, muse_board->width - 16);
+         lv_obj_align(s_text_title, LV_ALIGN_TOP_MID, 0, 8);
+@@ -1298,7 +1299,9 @@ static void open_text(const char *title, const char *initial, bool password, int
+     }
+     set_text(s_text_title, title);
+     lv_textarea_set_max_length(s_text_ta, max_len);
+-    lv_textarea_set_password_mode(s_text_ta, password);
++    /* On the keypad the password shows while it's typed (Hide covers it):
++     * a long Wi-Fi password, one tap at a time, can't be typed blind. */
++    lv_textarea_set_password_mode(s_text_ta, password && !s_text_kp);
+     lv_textarea_set_text(s_text_ta, initial ? initial : "");
+     lv_textarea_set_placeholder_text(s_text_ta, hint ? T(hint) : "");
+     if (s_text_kp) {
+diff --git a/esp32/simulator/src/sim_stubs.c b/esp32/simulator/src/sim_stubs.c
+index e3ac9bb..84b504a 100644
+--- a/esp32/simulator/src/sim_stubs.c
++++ b/esp32/simulator/src/sim_stubs.c
+@@ -285,7 +285,15 @@ void muse_wifi_apply(void) {}
+ void muse_wifi_forget(const char *ssid) { (void)ssid; }
+ int muse_wifi_saved(muse_wifi_saved_t *out, int max) { (void)out; (void)max; return 0; }
+ esp_err_t muse_wifi_scan(void) { return ESP_OK; }
+-int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen) { (void)out; (void)max; if (gen) *gen = 0; return 0; }
++/* Unas redes de mentira, para ver las pantallas de Wi-Fi y de la clave. */
++int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen)
++{
++    static const muse_wifi_ap_t fake[] = { { "Casa", -48, true }, { "Fibertel WiFi 5G", -63, true }, { "Invitados", -75, false } };
++    int n = 0;
++    for (; n < max && n < (int)(sizeof fake / sizeof fake[0]); n++) out[n] = fake[n];
++    if (gen) *gen = 1;
++    return n;
++}
+ bool muse_wifi_scanning(void) { return false; }
+ void muse_ble_forget_all(void) {}
+ 

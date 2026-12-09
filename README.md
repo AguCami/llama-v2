@@ -38,6 +38,7 @@ El SDK original no trae esta placa. Lo que agrega este repo está en [`muse/`](m
 | `muse/patches/0003-voz-alternativa-gemini.patch` | Deja que otra voz reemplace a la de Muse (`muse_app_set_voice`) y arranca la de Gemini en lugar de Home Link |
 | `muse/patches/0004-simulador-web.patch` | Deja compilar el simulador para el navegador (WebAssembly): `muse/tools/llama_simulador.html` |
 | `muse/patches/0005-rueda-de-la-llama.patch` | Agrega a la cara el botón de la rueda de personalización (`muse_pixel_ui_build`, en `avatar/llama_wheel.inc`) |
+| `muse/patches/0006-teclado-pantalla-chata.patch` | En pantallas chatas chicas (la de 1,83") el campo de texto quedaba fuera de la pantalla, arriba del teclado: ahora va arriba, con la flecha para volver, y la clave se ve mientras se escribe (Hide la tapa). En el simulador, redes de Wi-Fi de mentira para probar esas pantallas |
 | `muse/esp32/components/llama_gemini/` | La voz con Gemini Live: Wi-Fi propio, sesión por WebSocket, micrófono, parlante, subtítulos y funciones (look, batería, hora, volumen) |
 | `muse/esp32/components/muse/avatar/` | La llama: pixel art dibujado por código y animado por partes, con pelajes y accesorios intercambiables (tres toques la cambian) |
 | `muse/tools/` | Grabación de la demo en el simulador |
