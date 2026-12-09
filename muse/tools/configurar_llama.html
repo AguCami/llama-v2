@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configurar la llama</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#1d1a24;color:#f3eee6;margin:0;display:flex;justify-content:center}
+main{max-width:560px;width:100%;padding:20px;box-sizing:border-box}
+h1{font-size:22px;margin:4px 0 6px}
+p{color:#c9c0d6;font-size:14px;margin:4px 0 14px}
+label{display:block;font-size:14px;color:#c9c0d6;margin-top:12px}
+input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #4a4258;background:#2a2533;color:#fff;font-size:15px;margin-top:4px}
+button{padding:11px 16px;border:0;border-radius:8px;background:#e8b98a;color:#3a2a1c;font-weight:600;font-size:15px;margin:14px 8px 0 0;cursor:pointer}
+button.sec{background:#3a3346;color:#f3eee6}
+button:disabled{opacity:.45;cursor:default}
+#est{margin-top:14px;min-height:20px;color:#ffe0b8}
+#log{margin-top:12px;background:#0f0d13;border-radius:8px;padding:10px;height:280px;overflow:auto;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;color:#b9f5b9}
+.yo{color:#9ad1ff}
+</style></head><body><main>
+<h1>🦙 Configurar la llama</h1>
+<p>Con la placa enchufada por USB y en Chrome de la compu. Cerrá antes otras páginas que estén usando el puerto (esptool, terminal).</p>
+<button id="con">1. Conectar a la placa</button>
+<div id="est">Sin conectar</div>
+
+<label>Red de Wi-Fi</label><input id="ssid" autocomplete="off">
+<label>Clave del Wi-Fi</label><input id="pass" autocomplete="off">
+<button id="wifi" disabled>Guardar Wi-Fi</button>
+
+<label>Clave de Gemini (aistudio.google.com/apikey)</label><input id="key" autocomplete="off">
+<small id="keyinfo" style="display:block;color:#9a90a8;margin-top:4px"></small>
+<button id="gkey" disabled>Guardar clave</button>
+
+<div>
+<button class="sec" id="estado" disabled>Ver estado</button>
+<button class="sec" id="ota" disabled>Buscar actualización</button>
+</div>
+<div id="log"></div>
+</main><script>
+{
+const $ = id => document.getElementById(id);
+const log = $("log"), est = $("est");
+let port = null, writer = null;
+const clean = v => (v.match(/AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_.-]{20,}/) || [v.replace(/[\s"'`]/g, "")])[0];
+
+function add(txt, cls) {
+  const s = document.createElement("span");
+  if (cls) s.className = cls;
+  s.textContent = txt;
+  log.append(s);
+  if (log.childNodes.length > 2000) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+function enable(on) { for (const b of ["wifi", "gkey", "estado", "ota"]) $(b).disabled = !on; }
+
+async function send(line, shown) {
+  if (!writer) return;
+  await writer.write(new TextEncoder().encode(">" + line + "\n"));
+  add("\n→ " + (shown || line) + "\n", "yo");
+}
+
+async function readLoop() {
+  const dec = new TextDecoder();
+  while (port && port.readable) {
+    const reader = port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        add(dec.decode(value, { stream: true }).replace(/\x1b\[[0-9;]*m/g, ""));
+      }
+    } catch (e) {
+      add("\n(se cortó: " + e.message + ")\n");
+    } finally { reader.releaseLock(); }
+    break;
+  }
+  est.textContent = "Desconectada"; enable(false); writer = null; port = null;
+}
+
+$("con").onclick = async () => {
+  if (!("serial" in navigator)) { est.textContent = "Este navegador no puede: usá Chrome o Edge en la compu."; return; }
+  try {
+    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    est.textContent = "Conectada ✔";
+    enable(true);
+    readLoop();
+  } catch (e) {
+    est.textContent = e.name === "NotFoundError" ? "No elegiste ningún puerto" :
+      /open/i.test(e.message) ? "El puerto está ocupado: cerrá esptool o la otra terminal y probá de nuevo" : "Error: " + e.message;
+    port = null;
+  }
+};
+$("key").oninput = () => {
+  const k = clean($("key").value);
+  if (k !== $("key").value) $("key").value = k;
+  $("keyinfo").textContent = k ? k.slice(0, 6) + "…" + k.slice(-4) + " (" + k.length + " caracteres)" : "";
+};
+$("wifi").onclick = () => {
+  const s = $("ssid").value.trim(), p = $("pass").value;
+  if (!s) { est.textContent = "Falta el nombre de la red"; return; }
+  if (s.includes(",")) { est.textContent = "El nombre de la red no puede tener comas"; return; }
+  send("llama.wifi=" + s + "," + p, "llama.wifi=" + s + ",•••");
+};
+$("gkey").onclick = () => {
+  const k = clean($("key").value);
+  if (!k) { est.textContent = "Falta la clave"; return; }
+  send("gemini.key=" + k, "gemini.key=" + k.slice(0, 6) + "…");
+  setTimeout(() => send("gemini?"), 800);
+};
+$("estado").onclick = async () => { await send("gemini?"); setTimeout(() => send("ota?"), 400); };
+$("ota").onclick = () => send("ota.check");
+}
+</script></body></html>
