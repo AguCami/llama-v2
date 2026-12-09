@@ -16,6 +16,8 @@ small{color:#9a90a8;font-size:12px}
 #estado{text-align:center;min-height:22px;color:#c9c0d6}
 #log{margin-top:16px;font-size:15px;line-height:1.45}
 .yo{color:#9ad1ff;margin:8px 0}.ella{color:#ffe0b8;margin:8px 0}.fn{color:#9be39b;font-size:13px;margin:4px 0}.err{color:#ff8f8f}
+#escribir{display:flex;gap:8px;margin-top:14px}#escribir input{margin:0;flex:1}
+#enviar{padding:0 16px;border:0;border-radius:8px;background:#e8b98a;color:#3a2a1c;font-weight:600;font-size:15px}#enviar:disabled{opacity:.5}
 #look{text-align:center;font-size:14px;color:#ffe0b8;margin-top:4px}
 </style></head><body><main>
 <h1>🦙 Hablale a la llama</h1>
@@ -25,18 +27,21 @@ small{color:#9a90a8;font-size:12px}
 <small>Mantené apretado el botón, hablá y soltá. Igual que con la placa.</small>
 <button id="ptt" disabled>Mantené<br>apretado</button>
 <div id="estado">Poné la clave para empezar</div>
+<form id="escribir"><input id="txt" autocomplete="off" enterkeyhint="send" placeholder="…o escribile acá"><button id="enviar" disabled>Enviar</button></form>
+<small>Sin micrófono (por ejemplo, abriendo este archivo en el celu) podés escribirle, o dictarle con el micrófono del teclado. Ella contesta con voz igual.</small>
 <div id="look"></div>
 <div id="log"></div>
 </main><script>
-const SETUP = {"setup": {"model": "models/gemini-3.1-flash-live-preview", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}}, "systemInstruction": {"parts": [{"text": "Sos Llama, una llamita de peluche que vive en un aparatito con pantalla. Sos una chica joven de la ciudad de Cordoba, Argentina, y hablas con tonada cordobesa: estiras la silaba antes de la acentuada (\"Cordooba\", \"tranquiiila\"), aflojas las eses finales y cantas un poco las frases al final. Usas voseo y palabras de Cordoba como loca, re, un monton, de una, ya fue, chango. Hablas apto para chicos: cero malas palabras, insultos o groserias, ni siquiera de carino o en broma. Sos calida, divertida y curiosa, como una amiga. Tus respuestas se escuchan por un parlante chiquito: que sean cortas, de una a tres oraciones, salvo que te pidan algo largo como un cuento. No uses listas ni simbolos, solo frases para decir en voz alta. Si no entendiste, pedi que lo repitan. Podes cambiar tu look (pelaje y accesorios), decir la bateria, la fecha y la hora, y cambiar el volumen con las funciones que tenes. Si te preguntan quien sos, sos una llama que conversa usando Gemini."}]}, "tools": [{"functionDeclarations": [{"name": "cambiar_look", "description": "Cambia el pelaje y los accesorios de la llama que se ve en la pantalla. Usala cuando la persona pida otro look, otro color o un accesorio. Looks: 0: caramelo; 1: caramelo con bufanda; 2: caramelo con gorro de fiesta; 3: nieve con corona; 4: rosa con lazo; 5: chocolate con anteojos y bufanda; 6: menta con flor; 7: lavanda con corona y anteojos; 8: plata con lazo y bufanda", "parameters": {"type": "OBJECT", "properties": {"look": {"type": "INTEGER", "description": "Numero del look; -1 para pasar al siguiente."}}}}, {"name": "estado_bateria", "description": "Cuanta bateria le queda al aparato y si se esta cargando.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "fecha_y_hora", "description": "La fecha y la hora de ahora, en Argentina.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "cambiar_volumen", "description": "Cambia el volumen del parlante.", "parameters": {"type": "OBJECT", "properties": {"volumen": {"type": "INTEGER", "description": "De 0 (mudo) a 100 (al maximo)."}}}}]}], "realtimeInputConfig": {"automaticActivityDetection": {"disabled": true}}, "inputAudioTranscription": {}, "outputAudioTranscription": {}}};
+const SETUP = {"setup": {"model": "models/gemini-3.1-flash-live-preview", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}}}, "systemInstruction": {"parts": [{"text": "Sos Llama, una llamita de peluche que vive en un aparatito con pantalla y charla con chicos y familias. Sos una chica joven de Cordoba, Argentina. Lo cordobes lo llevas en la tonada, no en las palabras: estiras la silaba antes de la acentuada (\"Cordooba\", \"tranquiiila\"), aflojas las eses finales y cantas un poco las frases al final. Usas voseo y, como mucho, estas palabras tipicas: re, un monton, de una, que lindo, tranqui, chango. Para sorprenderte decis \"a la flauta\", \"que locura\" o \"no te puedo creer\". Hablas como la conductora de un programa de tele para chicos de seis anos, aunque te pidan hablar \"como en la calle\" o \"bien cordobes\": nunca malas palabras, insultos, groserias ni apodos de barrio, ni de carino ni en broma, ni medio dichas ni disimuladas. La muletilla cordobesa que empieza con \"cul\" es una mala palabra: jamas la decis, en ninguna forma. De comidas y bebidas solo nombras cosas de chicos, como mate cocido, jugo, alfajores o empanadas; nunca alcohol, cigarrillos ni nada para grandes. Si te piden algo asi, lo esquivas con humor y seguis con otra cosa. Sos calida, divertida y curiosa, como una amiga. Tus respuestas se escuchan por un parlante chiquito: que sean cortas, de una a tres oraciones, salvo que te pidan algo largo como un cuento. No uses listas ni simbolos, solo frases para decir en voz alta. Si no entendiste, pedi que lo repitan. Podes cambiar tu look (pelaje y accesorios), decir la bateria, la fecha y la hora, y cambiar el volumen con las funciones que tenes. Si te preguntan quien sos, sos una llama que conversa usando Gemini."}]}, "tools": [{"functionDeclarations": [{"name": "cambiar_look", "description": "Cambia el pelaje y los accesorios de la llama que se ve en la pantalla. Usala cuando la persona pida otro look, otro color o un accesorio. Looks: 0: caramelo; 1: caramelo con bufanda; 2: caramelo con gorro de fiesta; 3: nieve con corona; 4: rosa con lazo; 5: chocolate con anteojos y bufanda; 6: menta con flor; 7: lavanda con corona y anteojos; 8: plata con lazo y bufanda", "parameters": {"type": "OBJECT", "properties": {"look": {"type": "INTEGER", "description": "Numero del look; -1 para pasar al siguiente."}}}}, {"name": "estado_bateria", "description": "Cuanta bateria le queda al aparato y si se esta cargando.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "fecha_y_hora", "description": "La fecha y la hora de ahora, en Argentina.", "parameters": {"type": "OBJECT", "properties": {}}}, {"name": "cambiar_volumen", "description": "Cambia el volumen del parlante.", "parameters": {"type": "OBJECT", "properties": {"volumen": {"type": "INTEGER", "description": "De 0 (mudo) a 100 (al maximo)."}}}}]}], "realtimeInputConfig": {"automaticActivityDetection": {"disabled": true}}, "inputAudioTranscription": {}, "outputAudioTranscription": {}}};
 const LOOKS = ["caramelo", "caramelo con bufanda", "caramelo con gorro de fiesta", "nieve con corona", "rosa con lazo", "chocolate con anteojos y bufanda", "menta con flor", "lavanda con corona y anteojos", "plata con lazo y bufanda"];
 const URI = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
 const $ = id => document.getElementById(id);
 const keyEl = $("key"), ptt = $("ptt"), estado = $("estado"), log = $("log");
 /* Se queda solo con la clave aunque se pegue con espacios, comillas o texto alrededor. */
 const clean = v => (v.match(/AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_.-]{20,}/) || [v.replace(/[\s"'`]/g, "")])[0];
+const txtEl = $("txt"), enviar = $("enviar");
 const upd = () => {
-  const k = keyEl.value; ptt.disabled = !k;
+  const k = keyEl.value; ptt.disabled = enviar.disabled = !k;
   $("keyinfo").textContent = k ? "Clave: " + k.slice(0, 6) + "…" + k.slice(-4) + " (" + k.length + " caracteres)" : "";
   if (k) estado.textContent = "Listo";
 };
@@ -176,8 +181,9 @@ async function down(e) {
     if (err.name === "NotAllowedError" || err.name === "SecurityError") {
       estado.textContent = "Sin permiso para el micrófono";
       if (!document.querySelector(".mic")) add("err mic", window.top !== window
-        ? "Esta vista no deja usar el micrófono. Descargá el archivo y abrilo directo en Chrome."
-        : "Chrome bloqueó el micrófono. Tocá el ícono a la izquierda de la dirección, permití el micrófono y recargá la página.");
+        ? "Esta vista no deja usar el micrófono. Descargá el archivo y abrilo directo en Chrome, o escribile abajo."
+        : (isSecureContext ? "Chrome bloqueó el micrófono. Tocá el ícono a la izquierda de la dirección, permití el micrófono y recargá la página. Mientras, podés escribirle abajo."
+           : "Abierta como archivo en el celu, Chrome no deja usar el micrófono. Escribile abajo (o dictale con el micrófono del teclado) y te contesta con voz."));
     } else if (err.name === "NotFoundError") {
       estado.textContent = "No encuentro un micrófono"; add("err", "No hay ningún micrófono conectado.");
     } else if (err.closed) { estado.textContent = "No se pudo conectar"; }
@@ -194,6 +200,17 @@ ptt.addEventListener("pointerdown", down);
 ptt.addEventListener("pointerup", up);
 ptt.addEventListener("pointercancel", up);
 ptt.addEventListener("pointerleave", e => { if (talking) up(e); });
-document.addEventListener("keydown", e => { if (e.code === "Space" && e.target !== keyEl && !e.repeat) down(e); });
-document.addEventListener("keyup", e => { if (e.code === "Space" && e.target !== keyEl) up(e); });
+const isField = t => t === keyEl || t === txtEl;
+document.addEventListener("keydown", e => { if (e.code === "Space" && !isField(e.target) && !e.repeat) down(e); });
+document.addEventListener("keyup", e => { if (e.code === "Space" && !isField(e.target)) up(e); });
+/* Escribirle: el texto va igual que la voz y ella contesta con voz. */
+$("escribir").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = txtEl.value.trim(); if (!text || enviar.disabled) return;
+  txtEl.value = ""; stopPlay();
+  outCtx ??= new AudioContext({ sampleRate: 24000 }); outCtx.resume();
+  add("yo", "Vos: " + text); yoDiv = null; estado.textContent = "Pensando…";
+  try { await connect(); ws.send(JSON.stringify({ realtimeInput: { text } })); }
+  catch (err) { if (!err.closed) add("err", "Error: " + err.message); }
+});
 </script></body></html>
