@@ -36,6 +36,7 @@ El SDK original no trae esta placa. Lo que agrega este repo está en [`muse/`](m
 | `muse/patches/0001-registrar-waveshare-s3-lcd183.patch` | Registra la placa en el Kconfig, el CMake, los componentes y las herramientas del SDK |
 | `muse/patches/0002-simulador-capturas-en-escenario.patch` | Agrega al simulador `shot=ARCHIVO`, para sacar capturas en medio de un escenario |
 | `muse/patches/0003-voz-alternativa-gemini.patch` | Deja que otra voz reemplace a la de Muse (`muse_app_set_voice`) y arranca la de Gemini en lugar de Home Link |
+| `muse/patches/0004-simulador-web.patch` | Deja compilar el simulador para el navegador (WebAssembly): `muse/tools/llama_simulador.html` |
 | `muse/esp32/components/llama_gemini/` | La voz con Gemini Live: Wi-Fi propio, sesión por WebSocket, micrófono, parlante, subtítulos y funciones (look, batería, hora, volumen) |
 | `muse/esp32/components/muse/avatar/` | La llama: pixel art dibujado por código y animado por partes, con pelajes y accesorios intercambiables (tres toques la cambian) |
 | `muse/tools/` | Grabación de la demo en el simulador |

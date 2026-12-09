@@ -194,6 +194,11 @@ Verificado:
   `llama_voice.c`. Si las cambiás, hay que regenerarlo. La clave se escribe en
   la página y queda en el navegador.
 
+- `tools/llama_simulador.html`: la interfaz de la placa (240×284) en el
+  navegador, con doble clic. Es el simulador del SDK compilado a WebAssembly
+  (parche `0004`): el mouse es el dedo y los botones de al lado cambian el
+  estado. Se regenera con `tools/simulador_web.sh`, con Emscripten activado.
+
 **Sin verificar.** No hubo placa para probar:
 
 1. **Arranque.** El firmware compila, pero nunca corrió. En QEMU se reinicia

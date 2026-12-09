@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Llama: simulador de la placa</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#1d1a24;color:#f3eee6;margin:0;display:flex;justify-content:center}
+main{padding:18px;max-width:900px}
+h1{font-size:21px;margin:2px 0 12px}
+.wrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.dev{background:#111;border-radius:46px;padding:26px 18px;box-shadow:0 0 0 3px #3a3446,0 10px 30px #0008}
+canvas{display:block;width:480px;height:568px;border-radius:30px;image-rendering:auto;cursor:pointer;touch-action:none}
+.side{display:flex;flex-direction:column;gap:8px;width:220px}
+.side h2{font-size:13px;color:#9a90a8;margin:8px 0 0;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+button{background:#2f2a3a;color:#f3eee6;border:1px solid #4a4258;border-radius:9px;padding:8px 10px;font-size:14px;text-align:left;cursor:pointer}
+button:active,button.on{background:#e8b98a;color:#2a1f14}
+#talk{background:#e8b98a;color:#2a1f14;font-weight:600;text-align:center;padding:12px}
+#talk.on{background:#f08a6c}
+small{color:#9a90a8;font-size:12px;line-height:1.4}
+#st{color:#c9c0d6;font-size:13px;min-height:18px;margin-top:8px}
+@media (max-width:560px){canvas{width:240px;height:284px;border-radius:18px}.dev{border-radius:30px;padding:16px 10px}}
+</style></head><body><main>
+<h1>🦙 La llama en la placa (simulador)</h1>
+<div class="wrap">
+ <div class="dev"><canvas id="canvas" width="240" height="284" oncontextmenu="event.preventDefault()"></canvas></div>
+ <div class="side">
+  <button id="talk">🎤 Mantené para hablar</button>
+  <button data-k="104">😊 Feliz</button>
+  <button data-k="115">😴 Dormir / despertar</button>
+  <h2>Estados</h2>
+  <button data-k="1073741884">Escuchando</button>
+  <button data-k="1073741885">Pensando</button>
+  <button data-k="1073741886">Hablando</button>
+  <button data-k="1073741883">Quieta</button>
+  <button data-k="1073741887">Error</button>
+  <h2>Cómo se usa</h2>
+  <small>El mouse es el dedo: tocá, arrastrá y deslizá como en la pantalla.<br>
+  Tres toques en la llama: cambia de look.<br>
+  Deslizá desde un borde para abrir los menús.<br>
+  Teclado: espacio = hablar, H = feliz, S = dormir, F1…F7 = estados.</small>
+ </div>
+</div>
+<div id="st">Cargando…</div>
+</main>
+<script>
+var Module = {
+  canvas: document.getElementById('canvas'),
+  arguments: [],
+  preRun: [function () { ENV.MUSE_SIM_BOARD = 'lcd183'; }],
+  print: function (t) { console.log(t); },
+  printErr: function (t) { console.warn(t); },
+  onRuntimeInitialized: function () { document.getElementById('st').textContent = '';
+    /* Como la placa: despues de arrancar queda tranquila. */
+    setTimeout(function () { key(1073741883, true); key(1073741883, false); }, 1200); },
+};
+window.onerror = function (m) { document.getElementById('st').textContent = 'Error: ' + m; };
+function key(sym, down) { if (Module._sim_web_key) Module._sim_web_key(sym, down ? 1 : 0); }
+document.querySelectorAll('button[data-k]').forEach(function (b) {
+  b.addEventListener('click', function () { key(+b.dataset.k, true); key(+b.dataset.k, false); });
+});
+var talk = document.getElementById('talk');
+function t(d) { return function (e) { e.preventDefault(); if (talk.classList.contains('on') === d) return; talk.classList.toggle('on', d); key(32, d); }; }
+talk.addEventListener('pointerdown', t(true));
+['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { talk.addEventListener(n, t(false)); });
+</script>
+<script>

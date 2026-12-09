@@ -1,0 +1,109 @@
+diff --git a/esp32/simulator/CMakeLists.txt b/esp32/simulator/CMakeLists.txt
+index 1e51c65..6dc0aaa 100644
+--- a/esp32/simulator/CMakeLists.txt
++++ b/esp32/simulator/CMakeLists.txt
+@@ -16,7 +16,7 @@ cmake_minimum_required(VERSION 3.24)
+ 
+ project(muse_ui_simulator VERSION 0.1.0 LANGUAGES C)
+ 
+-if(WIN32 OR NOT UNIX)
++if(NOT EMSCRIPTEN AND (WIN32 OR NOT UNIX))
+     message(FATAL_ERROR "The UI simulator currently supports Linux and macOS")
+ endif()
+ if(NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+@@ -24,7 +24,17 @@ if(NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+ endif()
+ 
+ include(FetchContent)
+-find_package(Threads REQUIRED)
++if(EMSCRIPTEN)
++    # En el navegador: un solo hilo (los mutex son de mentira) y el SDL de Emscripten.
++    add_library(Threads::Threads INTERFACE IMPORTED)
++    add_library(muse_sim_web_sdl INTERFACE)
++    target_compile_options(muse_sim_web_sdl INTERFACE -sUSE_SDL=2)
++    target_link_options(muse_sim_web_sdl INTERFACE -sUSE_SDL=2)
++    set(MUSE_SIM_SDL_TARGET muse_sim_web_sdl)
++    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
++else()
++    find_package(Threads REQUIRED)
++endif()
+ 
+ set(CMAKE_C_STANDARD 11)
+ set(CMAKE_C_STANDARD_REQUIRED ON)
+@@ -636,3 +646,11 @@ endif()
+ 
+ message(STATUS "Muse simulator LVGL target: ${MUSE_SIM_LVGL_TARGET}")
+ message(STATUS "Muse simulator SDL2 target: ${MUSE_SIM_SDL_TARGET}")
++
++if(EMSCRIPTEN)
++    # SDL_Delay en el bucle principal: ASYNCIFY le devuelve el control al navegador.
++    set_target_properties(muse_simulator PROPERTIES SUFFIX ".js")
++    target_link_options(muse_simulator PRIVATE -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864
++        -sSTACK_SIZE=1048576 -sEXIT_RUNTIME=0 -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=ENV,ccall -sEXPORTED_FUNCTIONS=_main,_sim_web_key -sSINGLE_FILE=1 -O2)
++    target_compile_options(muse_simulator PRIVATE -O2)
++endif()
+diff --git a/esp32/simulator/lv_conf.h b/esp32/simulator/lv_conf.h
+index fb229ef..4fe6afc 100644
+--- a/esp32/simulator/lv_conf.h
++++ b/esp32/simulator/lv_conf.h
+@@ -34,8 +34,14 @@
+ /* Two draw units match the SenseCAP Watcher profile. Use POSIX primitives
+  * to keep the draw workers independent of SDL video shutdown. Both supported
+  * desktop hosts provide pthreads. */
++#ifdef __EMSCRIPTEN__
++/* En el navegador no hay hilos: se dibuja en el mismo bucle. */
++#define LV_USE_OS LV_OS_NONE
++#define LV_DRAW_SW_DRAW_UNIT_CNT 1
++#else
+ #define LV_USE_OS LV_OS_PTHREAD
+ #define LV_DRAW_SW_DRAW_UNIT_CNT 2
++#endif
+ #define LV_DRAW_SW_COMPLEX 1
+ 
+ #define LV_USE_ASSERT_NULL 1
+diff --git a/esp32/simulator/src/main.c b/esp32/simulator/src/main.c
+index 1d403b3..b1027ed 100644
+--- a/esp32/simulator/src/main.c
++++ b/esp32/simulator/src/main.c
+@@ -17,6 +17,9 @@
+  */
+ 
+ #include <SDL.h>
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
+ 
+ #include <ctype.h>
+ #include <errno.h>
+@@ -137,7 +140,11 @@ static void render_for(uint32_t duration_ms, bool real_time)
+         sim_haptics_poll(); /* the haptics engine's timer */
+         lv_timer_handler();
+         if (real_time) {
++#ifdef __EMSCRIPTEN__
++            emscripten_sleep(step);   /* le devuelve el control al navegador */
++#else
+             SDL_Delay(step);
++#endif
+         }
+         elapsed += step;
+     }
+@@ -1211,6 +1218,19 @@ static int event_watch(void *userdata, SDL_Event *event)
+     return 1;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/* Los botones de la pagina: una tecla, como si viniera del teclado. */
++EMSCRIPTEN_KEEPALIVE void sim_web_key(int sym, int down)
++{
++    SDL_Event e;
++    memset(&e, 0, sizeof e);
++    e.type = down ? SDL_KEYDOWN : SDL_KEYUP;
++    e.key.state = down ? SDL_PRESSED : SDL_RELEASED;
++    e.key.keysym.sym = sym;
++    SDL_PushEvent(&e);
++}
++#endif
++
+ int main(int argc, char **argv)
+ {
+     const char *scenario = NULL;
