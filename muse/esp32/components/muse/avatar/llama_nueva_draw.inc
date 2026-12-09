@@ -84,8 +84,9 @@ static void nueva_palette(float k)
     }
 }
 
-/* Como blit(), con las letras del dibujo nuevo. Con under, solo pinta donde
- * no hay nada: rellena huecos sin tapar lo ya dibujado. */
+/* Como blit(), con las letras del dibujo nuevo. Las mayusculas son relleno
+ * escondido: van en la pasada con under, y solo donde no hay nada todavia,
+ * para tapar el hueco que deja una pieza al moverse sin tapar nada mas. */
 static void blit_n_at(const aff_t *m, float x0, float y0, int w, int h, const char *rows, int stride, bool under)
 {
     int bx0, by0, bx1, by1;
@@ -99,7 +100,12 @@ static void blit_n_at(const aff_t *m, float x0, float y0, int w, int h, const ch
             if (sx < 0 || sy < 0 || sx >= w || sy >= h) {
                 continue;
             }
-            uint8_t c = s_nidx[(uint8_t)rows[sy * stride + sx] & 0x7f];
+            char ch = rows[sy * stride + sx];
+            bool fill = ch >= 'A' && ch <= 'Z';   /* relleno escondido: solo en huecos */
+            if (fill != under) {
+                continue;
+            }
+            uint8_t c = s_nidx[(uint8_t)(fill ? ch - 'A' + 'a' : ch) & 0x7f];
             if (c && (!under || !s_grid[y * G + x])) {
                 s_grid[y * G + x] = c;
             }
@@ -234,41 +240,58 @@ static const struct {
     { ACC_FLOR, 16, 16 },
 };
 
-#define SEAM 3   /* filas de relleno en cada union */
+#include "llama_nueva_partes.inc"
+
+static void piece(const aff_t *m, int k, bool under)
+{
+    blit_n_at(m, NP_PARTS[k].x, NP_PARTS[k].y, NP_PARTS[k].w, NP_PARTS[k].h, NP_PARTS[k].rows, NP_PARTS[k].stride, under);
+}
 
 static void draw_nueva(void)
 {
     const pose_t *p = &f.p;
     memset(s_grid, 0, sizeof s_grid);
 
+    /* Los mismos marcos que la clasica: el cuerpo entero, el pecho que
+     * respira, la cabeza sobre el cuello, la cara y la nuca (orejas). */
     aff_t body = aff_mul(aff_move(p->gx, p->gy), aff_scale(32, FEET_Y, 1 - 0.5f * p->squash, 1 + p->squash));
     aff_t chest = aff_mul(body, aff_move(0, p->breath));
-    aff_t head = aff_mul(chest, aff_mul(aff_move(p->hx * 0.7f, p->hy), aff_rot(32, NUEVA_NECK, p->tilt * 0.5f)));
+    aff_t head = aff_mul(chest, aff_mul(aff_move(p->hx, p->hy), aff_rot(32, NUEVA_NECK, p->tilt * 0.8f)));
     aff_t face = aff_mul(head, aff_move(roundf(p->lookx * 1.4f), roundf(p->looky)));
+    aff_t back = aff_mul(head, aff_move(-p->lookx * 0.8f, 0));
 
-    /* Patas, cuerpo y cabeza, en ese orden: la cabeza tapa la union. */
-    blit_n(&body, 0, NUEVA_LEGS, G, G - NUEVA_LEGS, NUEVA_ROWS[NUEVA_LEGS], NUEVA_STRIDE);
-    blit_n(&chest, 0, NUEVA_NECK, G, NUEVA_LEGS - NUEVA_NECK, NUEVA_ROWS[NUEVA_NECK], NUEVA_STRIDE);
-    if (s_accs & ACC_BUFANDA) {
-        aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.35f, 0));
-        shape_t band = { SH_ELLIPSE, 31.5f, 41.5f, 12.5f, 2.6f, 0, 0, 0,
-                         { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
-        draw_shape(&neck_m, &band);
-        for (int y = 36; y < 48; y++) {
-            for (int x = 14; x < 50; x++) {
-                if (s_grid[y * G + x] == P_SCARF_L && ((x + y) / 2) & 1) {
-                    s_grid[y * G + x] = P_SCARF_R;
+    aff_t m[NPK_COUNT];
+    m[NPK_COLA] = aff_mul(chest, aff_rot(43, 46, p->tail * 0.35f));
+    m[NPK_PATA_I] = aff_mul(body, aff_move(0, -p->legs[0]));
+    m[NPK_PATA_M] = aff_mul(body, aff_move(0, -p->legs[2]));
+    m[NPK_PATA_D] = aff_mul(body, aff_move(0, -p->legs[1]));
+    m[NPK_CUERPO] = chest;
+    m[NPK_OREJA_I] = aff_mul(back, aff_rot(19.5f, 20, -p->e1 * 0.8f));
+    m[NPK_OREJA_D] = aff_mul(back, aff_rot(45.5f, 20, p->e2 * 0.8f));
+    m[NPK_CABEZA] = head;
+
+    /* De atras para adelante: cola, patas, cuerpo, bufanda, orejas, cabeza. */
+    for (int k = 0; k < NPK_COUNT; k++) {
+        if (k == NPK_OREJA_I && (s_accs & ACC_BUFANDA)) {
+            aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.35f, 0));
+            shape_t band = { SH_ELLIPSE, 31.5f, 41.5f, 12.5f, 2.6f, 0, 0, 0,
+                             { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
+            draw_shape(&neck_m, &band);
+            for (int y = 36; y < 48; y++) {
+                for (int x = 14; x < 50; x++) {
+                    if (s_grid[y * G + x] == P_SCARF_L && ((x + y) / 2) & 1) {
+                        s_grid[y * G + x] = P_SCARF_R;
+                    }
                 }
             }
+            blit(&neck_m, 36, 42, 3, 6, SCARF_TAIL, false);
         }
-        blit(&neck_m, 36, 42, 3, 6, SCARF_TAIL, false);
+        piece(&m[k], k, false);
     }
-    blit_n(&head, 0, 0, G, NUEVA_NECK, NUEVA_ROWS[0], NUEVA_STRIDE);
-    /* Las uniones: cada pieza sigue unas filas por debajo de su borde, solo
-     * donde quedo un hueco. Si la cabeza o el cuerpo se separan un poco al
-     * respirar o moverse, no se ve el fondo negro entre las partes. */
-    blit_n_at(&head, 0, NUEVA_NECK, G, SEAM, NUEVA_ROWS[NUEVA_NECK], NUEVA_STRIDE, true);
-    blit_n_at(&chest, 0, NUEVA_LEGS, G, SEAM, NUEVA_ROWS[NUEVA_LEGS], NUEVA_STRIDE, true);
+    /* Despues, los rellenos escondidos: solo donde una pieza se separo. */
+    for (int k = 0; k < NPK_COUNT; k++) {
+        piece(&m[k], k, true);
+    }
 
     /* Ojos: se borran los del dibujo y van los propios. */
     cream(&head, 19, 26, 9, 8);

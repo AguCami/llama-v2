@@ -228,8 +228,10 @@ Verificado:
 - **Dos llamas para elegir** en la rueda (solapa «Llama»): la clásica, dibujada
   por partes, y la nueva, un dibujo de Higgsfield
   (`tools/arte/llama_nueva_fuente.png`) pasado a la grilla de 64×64 con
-  `tools/gen_llama_nueva.py`. La nueva se anima en dos pedazos (cabeza y
-  cuerpo), con ojos y boca propios (`avatar/llama_nueva_draw.inc`), y usa los
+  `tools/gen_llama_nueva.py`. `tools/gen_llama_nueva_partes.py` la corta en
+  piezas como las de la clásica (orejas, cabeza, cuerpo, cola y tres patas),
+  cada una con relleno escondido bajo la vecina para que al moverse no se abra
+  un hueco. Tiene ojos y boca propios (`avatar/llama_nueva_draw.inc`) y usa los
   mismos pelajes y accesorios.
 
 **Sin verificar.** No hubo placa para probar:
