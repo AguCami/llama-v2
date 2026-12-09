@@ -84,8 +84,9 @@ static void nueva_palette(float k)
     }
 }
 
-/* Como blit(), con las letras del dibujo nuevo. */
-static void blit_n(const aff_t *m, float x0, float y0, int w, int h, const char *rows, int stride)
+/* Como blit(), con las letras del dibujo nuevo. Con under, solo pinta donde
+ * no hay nada: rellena huecos sin tapar lo ya dibujado. */
+static void blit_n_at(const aff_t *m, float x0, float y0, int w, int h, const char *rows, int stride, bool under)
 {
     int bx0, by0, bx1, by1;
     bbox(m, x0, y0, x0 + w, y0 + h, &bx0, &by0, &bx1, &by1);
@@ -99,11 +100,16 @@ static void blit_n(const aff_t *m, float x0, float y0, int w, int h, const char 
                 continue;
             }
             uint8_t c = s_nidx[(uint8_t)rows[sy * stride + sx] & 0x7f];
-            if (c) {
+            if (c && (!under || !s_grid[y * G + x])) {
                 s_grid[y * G + x] = c;
             }
         }
     }
+}
+
+static void blit_n(const aff_t *m, float x0, float y0, int w, int h, const char *rows, int stride)
+{
+    blit_n_at(m, x0, y0, w, h, rows, stride, false);
 }
 
 /* Un rectangulo de crema: donde van los ojos y la boca dibujados aca. */
@@ -228,6 +234,8 @@ static const struct {
     { ACC_FLOR, 16, 16 },
 };
 
+#define SEAM 3   /* filas de relleno en cada union */
+
 static void draw_nueva(void)
 {
     const pose_t *p = &f.p;
@@ -256,6 +264,11 @@ static void draw_nueva(void)
         blit(&neck_m, 36, 42, 3, 6, SCARF_TAIL, false);
     }
     blit_n(&head, 0, 0, G, NUEVA_NECK, NUEVA_ROWS[0], NUEVA_STRIDE);
+    /* Las uniones: cada pieza sigue unas filas por debajo de su borde, solo
+     * donde quedo un hueco. Si la cabeza o el cuerpo se separan un poco al
+     * respirar o moverse, no se ve el fondo negro entre las partes. */
+    blit_n_at(&head, 0, NUEVA_NECK, G, SEAM, NUEVA_ROWS[NUEVA_NECK], NUEVA_STRIDE, true);
+    blit_n_at(&chest, 0, NUEVA_LEGS, G, SEAM, NUEVA_ROWS[NUEVA_LEGS], NUEVA_STRIDE, true);
 
     /* Ojos: se borran los del dibujo y van los propios. */
     cream(&head, 19, 26, 9, 8);
