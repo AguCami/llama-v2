@@ -290,10 +290,17 @@ static void op_wifi_forget(const char *ssid)
     muse_settings_set_wifi("", "");
 }
 
-/* "Vinculado" = hay clave de Gemini: asi la pantalla muestra el microfono. */
-static bool op_linked(void)
+/* "Token guardado" = hay clave de Gemini: asi la pantalla muestra el microfono. */
+static bool op_has_key(void)
 {
     return llama_voice_has_key();
+}
+
+/* Nunca vinculada a Muse: si no, el SDK intenta conectarse a Meta todo el
+ * tiempo y arriba dice "Can't reach Muse". */
+static bool op_no_muse(void)
+{
+    return false;
 }
 
 static const muse_link_ops_t s_ops = {
@@ -304,8 +311,8 @@ static const muse_link_ops_t s_ops = {
     .wifi_scan_results = op_wifi_scan_results,
     .wifi_saved = op_wifi_saved,
     .wifi_forget = op_wifi_forget,
-    .hatch_linked = op_linked,
-    .token_stored = op_linked,
+    .hatch_linked = op_no_muse,
+    .token_stored = op_has_key,
 };
 
 /* ---- consola ---------------------------------------------------------------------- */
