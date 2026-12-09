@@ -1049,6 +1049,18 @@ static void load_look(void)
     }
 #endif
     apply_look(look);
+#ifdef ESP_PLATFORM
+    /* Lo que se armo en la rueda manda sobre el look guardado. */
+    if (nvs_open("llama", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t skin;
+        uint32_t accs;
+        if (nvs_get_u8(h, "skin", &skin) == ESP_OK && nvs_get_u32(h, "accs", &accs) == ESP_OK) {
+            s_skin = skin % LLAMA_NSKINS;
+            s_accs = accs;
+        }
+        nvs_close(h);
+    }
+#endif
 #ifndef ESP_PLATFORM
     const char *e;
     if ((e = getenv("LLAMA_LOOK")) && *e) {
@@ -1072,6 +1084,8 @@ static void save_look(void)
     nvs_handle_t h;
     if (nvs_open("llama", NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, "look", (uint8_t)s_look);
+        nvs_set_u8(h, "skin", (uint8_t)s_skin);
+        nvs_set_u32(h, "accs", s_accs);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -1140,6 +1154,10 @@ static bool check_triple_tap(float t)
     return false;
 }
 
+/* ---- la rueda de personalizacion ------------------------------------------ */
+
+#include "llama_wheel.inc"
+
 /* ---- cuadro --------------------------------------------------------------- */
 
 void muse_pixel_render(const muse_pose_t *mp)
@@ -1154,6 +1172,12 @@ void muse_pixel_render(const muse_pose_t *mp)
     int req = atomic_exchange(&s_look_req, LOOK_NONE);
     if (check_triple_tap(t) || req != LOOK_NONE) {
         apply_look(req >= 0 ? req : s_look + 1);
+        save_look();
+        s_look_t = t;
+        relook = true;
+    }
+    if (s_wheel_dirty) {   /* algo cambiado en la rueda */
+        s_wheel_dirty = false;
         save_look();
         s_look_t = t;
         relook = true;

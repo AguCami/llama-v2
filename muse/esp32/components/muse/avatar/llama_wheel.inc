@@ -1,0 +1,267 @@
+/*
+ * La rueda de la llama: un iconito al costado de la llama que, al tocarlo,
+ * abre alrededor de ella una rueda para elegir el pelaje y ponerle o sacarle
+ * accesorios. Lo incluye muse_pixel.c; muse_ui.c llama a muse_pixel_ui_build()
+ * cuando arma la cara (parche 0005).
+ *
+ * Todo corre en la tarea de la interfaz (eventos de LVGL y cuadros de la
+ * llama), asi que cambia s_skin y s_accs directo y avisa con s_wheel_dirty.
+ */
+
+#include "lvgl.h"
+
+#define WHEEL_R 88          /* radio de la rueda, en px */
+#define WHEEL_CY 18         /* centro de la rueda bajo el centro de la cara */
+#define WHEEL_ITEM 38       /* diametro de cada opcion */
+
+static bool s_wheel_dirty;  /* la rueda cambio algo: el proximo cuadro lo aplica y guarda */
+
+/* Los iconos de la rueda, en el mismo pixel art que la llama ('.' transparente,
+ * letras de LLAMA_ACC_CHARS). Los que no estan aca usan el dibujo del accesorio. */
+static const char WAND_ROWS[] =   /* la varita del boton */
+    "......y.."
+    ".....yyy."
+    "......y.."
+    "..y..o..."
+    "....o...."
+    "...o....."
+    "..o......"
+    ".o......."
+    "o........";
+static const char ICON_ANTEOJOS[] =
+    "kkkkk.kkkkk"
+    "kdsdkkkdsdk"
+    "kdddk.kdddk"
+    ".kkk...kkk.";
+static const char ICON_BUFANDA[] =
+    ".LRLRLRL."
+    "LRLRLRLRL"
+    ".CCCCCCC."
+    ".....RL.."
+    ".....LR.."
+    ".....RL.."
+    ".....CC..";
+
+static uint32_t wheel_rgb(char c)
+{
+    const char *p = strchr(LLAMA_ACC_CHARS, c);
+    return p ? LLAMA_ACC_RGB[p - LLAMA_ACC_CHARS] : 0x8b84a8;
+}
+
+/* Un dibujo de w x h celdas, cada una de px x px pixeles. */
+static lv_obj_t *wheel_sprite(lv_obj_t *parent, const char *rows, int w, int h, int px)
+{
+    lv_draw_buf_t *buf = lv_draw_buf_create(w * px, h * px, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!buf) {
+        return NULL;
+    }
+    lv_obj_t *cv = lv_canvas_create(parent);
+    lv_canvas_set_draw_buf(cv, buf);
+    lv_canvas_fill_bg(cv, lv_color_black(), LV_OPA_TRANSP);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            char c = rows[y * w + x];
+            if (c == '.') {
+                continue;
+            }
+            lv_color_t col = lv_color_hex(wheel_rgb(c));
+            for (int j = 0; j < px; j++) {
+                for (int i = 0; i < px; i++) {
+                    lv_canvas_set_px(cv, x * px + i, y * px + j, col, LV_OPA_COVER);
+                }
+            }
+        }
+    }
+    lv_obj_remove_flag(cv, LV_OBJ_FLAG_CLICKABLE);
+    return cv;
+}
+
+static lv_obj_t *s_wbtn, *s_wov, *s_wtab[2];
+static lv_obj_t *s_witem[LLAMA_NSKINS > LLAMA_NACCS ? LLAMA_NSKINS : LLAMA_NACCS];
+static int s_wcat;          /* 0: pelaje, 1: accesorios */
+
+static void wheel_style(void)
+{
+    for (int c = 0; c < 2; c++) {
+        bool on = c == s_wcat;
+        lv_obj_set_style_bg_color(s_wtab[c], lv_color_hex(on ? 0xe8b98a : 0x2f2a3a), 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(s_wtab[c], 0), lv_color_hex(on ? 0x2a1f14 : 0xc9c0d6), 0);
+    }
+    int n = s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
+    for (int i = 0; i < n; i++) {
+        bool on = s_wcat ? (s_accs & LLAMA_ACCS[i].bit) != 0 : i == s_skin;
+        lv_obj_t *o = s_witem[i];
+        lv_obj_set_style_border_width(o, on ? 3 : 2, 0);
+        lv_obj_set_style_border_color(o, lv_color_hex(on ? 0xffffff : 0x4a4258), 0);
+        if (s_wcat) {
+            lv_obj_set_style_bg_color(o, lv_color_hex(on ? 0x5a4f6e : 0x241f2c), 0);
+        }
+        int d = on ? WHEEL_ITEM + 4 : WHEEL_ITEM;
+        lv_obj_set_size(o, d, d);
+    }
+}
+
+static void wheel_item_cb(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_wcat) {
+        s_accs ^= LLAMA_ACCS[i].bit;
+    } else {
+        s_skin = i;
+    }
+    s_wheel_dirty = true;
+    muse_state_make_happy();   /* la llama festeja el cambio */
+    wheel_style();
+}
+
+static void wheel_fill(void);
+
+static void wheel_tab_cb(lv_event_t *e)
+{
+    s_wcat = (int)(intptr_t)lv_event_get_user_data(e);
+    wheel_fill();
+}
+
+/* Las opciones de la categoria elegida, en circulo alrededor de la llama. */
+static void wheel_fill(void)
+{
+    for (size_t i = 0; i < sizeof s_witem / sizeof s_witem[0]; i++) {
+        if (s_witem[i]) {
+            lv_obj_delete(s_witem[i]);
+            s_witem[i] = NULL;
+        }
+    }
+    int n = s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
+    for (int i = 0; i < n; i++) {
+        float a = -PI / 2 + TAU * i / n;
+        lv_obj_t *o = lv_obj_create(s_wov);
+        lv_obj_remove_style_all(o);
+        lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
+        lv_obj_set_size(o, WHEEL_ITEM, WHEEL_ITEM);
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_ext_click_area(o, 4);
+        lv_obj_align(o, LV_ALIGN_CENTER, (int)lroundf(WHEEL_R * cosf(a)),
+                     WHEEL_CY + (int)lroundf(WHEEL_R * sinf(a)));
+        lv_obj_add_event_cb(o, wheel_item_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        if (s_wcat) {
+            const llama_acc_t *acc = &LLAMA_ACCS[i];
+            const char *rows = acc->rows;
+            int w = acc->w, h = acc->h;
+            if (acc->bit == ACC_ANTEOJOS) {
+                rows = ICON_ANTEOJOS, w = 11, h = 4;
+            } else if (acc->bit == ACC_BUFANDA) {
+                rows = ICON_BUFANDA, w = 9, h = 7;
+            }
+            int px = 26 / (w > h ? w : h);
+            lv_obj_t *sp = wheel_sprite(o, rows, w, h, px < 1 ? 1 : px > 4 ? 4 : px);
+            if (sp) {
+                lv_obj_center(sp);
+            }
+        } else {
+            lv_obj_set_style_bg_color(o, lv_color_hex(LLAMA_SKINS[i].wool), 0);
+        }
+        s_witem[i] = o;
+    }
+    wheel_style();
+}
+
+static void wheel_close(void)
+{
+    if (s_wov) {
+        lv_obj_delete(s_wov);
+        s_wov = NULL;
+        memset(s_witem, 0, sizeof s_witem);
+    }
+}
+
+/* Un toque afuera de las opciones cierra la rueda. */
+static void wheel_bg_cb(lv_event_t *e)
+{
+    if (lv_event_get_target(e) == s_wov) {
+        wheel_close();
+    }
+}
+
+static lv_obj_t *wheel_tab(lv_obj_t *parent, const char *text, int c)
+{
+    lv_obj_t *b = lv_obj_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_style_radius(b, 9, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(b, 9, 0);
+    lv_obj_set_style_pad_ver(b, 4, 0);
+    lv_obj_set_size(b, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(b, 6);
+    lv_obj_t *l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, &lv_font_unscii_8, 0);
+    lv_label_set_text(l, text);
+    lv_obj_add_event_cb(b, wheel_tab_cb, LV_EVENT_CLICKED, (void *)(intptr_t)c);
+    return b;
+}
+
+static void wheel_open(lv_obj_t *face)
+{
+    s_wov = lv_obj_create(face);
+    lv_obj_remove_style_all(s_wov);
+    lv_obj_set_size(s_wov, lv_pct(100), lv_pct(100));
+    lv_obj_center(s_wov);
+    lv_obj_set_style_bg_color(s_wov, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_wov, LV_OPA_20, 0);
+    lv_obj_remove_flag(s_wov, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_wov, LV_OBJ_FLAG_CLICKABLE);   /* sin GESTURE_BUBBLE: no pasa de pagina */
+    lv_obj_add_event_cb(s_wov, wheel_bg_cb, LV_EVENT_CLICKED, NULL);
+
+    /* Una franja negra arriba: tapa la linea de estado detras de las solapas. */
+    lv_obj_t *band = lv_obj_create(s_wov);
+    lv_obj_remove_style_all(band);
+    lv_obj_set_size(band, lv_pct(100), 34);
+    lv_obj_set_style_bg_color(band, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(band, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(band, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(band, LV_ALIGN_TOP_MID, 0, 0);
+
+    lv_obj_t *tabs = lv_obj_create(s_wov);
+    lv_obj_remove_style_all(tabs);
+    lv_obj_set_size(tabs, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(tabs, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(tabs, 6, 0);
+    lv_obj_align(tabs, LV_ALIGN_TOP_MID, 0, 8);
+    s_wtab[0] = wheel_tab(tabs, "Pelaje", 0);
+    s_wtab[1] = wheel_tab(tabs, "Accesorios", 1);
+    wheel_fill();
+    lv_obj_move_foreground(s_wbtn);   /* el boton queda arriba: otro toque cierra */
+}
+
+static void wheel_btn_cb(lv_event_t *e)
+{
+    if (s_wov) {
+        wheel_close();
+    } else {
+        wheel_open(lv_obj_get_parent(lv_event_get_target(e)));
+    }
+}
+
+/* El boton de la rueda, a la izquierda de la llama (el microfono esta a la derecha). */
+void muse_pixel_ui_build(lv_obj_t *face)
+{
+    s_wbtn = lv_obj_create(face);
+    lv_obj_remove_style_all(s_wbtn);
+    lv_obj_set_size(s_wbtn, 34, 34);
+    lv_obj_set_style_radius(s_wbtn, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_wbtn, lv_color_hex(0x2f2a3a), 0);
+    lv_obj_set_style_bg_opa(s_wbtn, LV_OPA_60, 0);
+    lv_obj_set_style_bg_opa(s_wbtn, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_remove_flag(s_wbtn, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_wbtn, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(s_wbtn, 8);
+    lv_obj_align(s_wbtn, LV_ALIGN_LEFT_MID, 8, -60);
+    lv_obj_t *sp = wheel_sprite(s_wbtn, WAND_ROWS, 9, 9, 3);
+    if (sp) {
+        lv_obj_center(sp);
+    }
+    lv_obj_add_event_cb(s_wbtn, wheel_btn_cb, LV_EVENT_CLICKED, NULL);
+}

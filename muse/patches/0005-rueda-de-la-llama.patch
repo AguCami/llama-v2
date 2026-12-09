@@ -1,0 +1,27 @@
+diff --git a/esp32/components/muse/muse_ui.c b/esp32/components/muse/muse_ui.c
+index abfd824..83309ab 100644
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -78,6 +78,12 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak_import)
+ #else
+ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
+ #endif
++/* Optional: what the avatar adds to the face (the llama's customization wheel). */
++#if defined(__APPLE__)
++extern void muse_pixel_ui_build(lv_obj_t *face) __attribute__((weak_import));
++#else
++extern void muse_pixel_ui_build(lv_obj_t *face) __attribute__((weak));
++#endif
+ #include "muse_passcode.h"
+ #include "muse_passcode_ui.h"
+ #if CONFIG_MUSE_AVATAR_SYNC
+@@ -2080,6 +2086,9 @@ static void build_screen(void)
+     }
+     if (!s_home) {
+         build_button_icons(face);   /* the home has its own buttons; rim hints stay (build_overlays) */
++        if (muse_pixel_ui_build && muse_board->touch) {
++            muse_pixel_ui_build(face);   /* lo que el avatar suma a la cara: la rueda de la llama */
++        }
+     }
+ 
+     /* Status line: connectivity icons + power. */
