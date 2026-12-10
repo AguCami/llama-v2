@@ -1,0 +1,786 @@
+--- a/esp32/components/muse/Kconfig
++++ b/esp32/components/muse/Kconfig
+@@ -23,6 +23,14 @@
+             Automatic uses an optional content-background hint and otherwise
+             keeps the existing dark appearance. No avatar feature is needed.
+ 
++    config MUSE_UI_LLAMA_LOOK
++        bool "The llama's colors on the settings pages"
++        depends on MUSE_ENABLED && !MUSE_UI_FREEINK
++        default n
++        help
++            Cocoa pages, caramel cards and a pink title instead of the
++            purple ones.
++
+     config MUSE_AVATAR_SYNC
+         bool "Sync the paired Muse avatar (experimental)"
+         depends on MUSE_ENABLED && SPIRAM && !MUSE_UI_FREEINK
+@@ -620,6 +628,13 @@
+             help
+                 Also translates the touch boards' settings pages and the
+                 latest-reply page.
++
++        config MUSE_UI_LANG_ES
++            bool "Spanish (neutral Latin American)"
++            select MUSE_LATIN_FONT
++            help
++                Like Brazilian Portuguese, with the touch settings pages and
++                the latest-reply page translated too.
+     endchoice
+ 
+     choice MUSE_JC3248W535_MIC
+--- a/esp32/components/muse/CMakeLists.txt
++++ b/esp32/components/muse/CMakeLists.txt
+@@ -148,6 +148,11 @@
+         list(APPEND srcs "fonts/muse_font_pt_12.c" "fonts/muse_font_pt_14.c" "fonts/muse_font_pt_16.c"
+                          "fonts/muse_font_pt_20.c" "fonts/muse_font_pt_28.c")
+     endif()
++    if(CONFIG_MUSE_UI_LANG_ES)
++        # Montserrat's Spanish letters (with ñ ¿ ¡): menu, pairing card, settings pages
++        list(APPEND srcs "fonts/muse_font_es_12.c" "fonts/muse_font_es_14.c" "fonts/muse_font_es_16.c"
++                         "fonts/muse_font_es_20.c" "fonts/muse_font_es_28.c")
++    endif()
+     # The v1.0 UI's type at the panel's size (muse_type.c, tools/muse/gen_ui_assets.py):
+     # only the board's own set, with CONFIG_MUSE_UI_PANEL_TYPE.
+     set(type_px "")
+--- a/esp32/components/muse/muse_lang.c
++++ b/esp32/components/muse/muse_lang.c
+@@ -40,7 +40,7 @@
+     const char *en, *text;
+ } muse_lang_entry_t;
+ 
+-#if CONFIG_MUSE_UI_LANG_VI || CONFIG_MUSE_UI_LANG_PT_BR
++#if CONFIG_MUSE_UI_LANG_VI || CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
+ #if CONFIG_MUSE_UI_LANG_VI
+ /* Short names, in sentence case like the English: they head the
+  * screen. A turn's listening, thinking and speaking show no name.
+@@ -421,6 +421,7 @@
+     { "Muted", "Mudo" },
+     { "Ready", "Pronto" },
+     { "No phone", "Sem celular" },
++    { "10 seconds", "10 segundos" },
+     { "30 seconds", "30 segundos" },
+     { "1 minute", "1 minuto" },
+     { "2 minutes", "2 minutos" },
+@@ -521,6 +522,374 @@
+     { LV_SYMBOL_POWER "  Power off", LV_SYMBOL_POWER "  Desligar" },
+     { "Restart", "Reiniciar" },
+ };
++#elif CONFIG_MUSE_UI_LANG_ES
++/* Neutral Latin American Spanish, as the llama speaks. Status: no accents
++ * (the unscii status font has none); captions upper case without ¡ ¿ (the
++ * caption font lacks them); menus and pages in Montserrat with the Spanish
++ * letters (fonts/muse_font_es_<px>.c). */
++static const muse_lang_entry_t STATUS[] = {
++    { "Waking up", "Despertando" },
++    { "READY", "LISTA" },
++    { "Ready", "Lista" },
++    { "Error", "Error" },
++    { "Goodbye", "Adios" },
++    { "Wi-Fi off", "Wi-Fi apagado" },
++    { "Set up Wi-Fi", "Configura Wi-Fi" },
++    { "No Wi-Fi", "Sin Wi-Fi" },
++    { "Reconnecting", "Reconectando" },
++    { "Connecting", "Conectando" },
++    { "Can't reach Muse", "Sin conexion" },
++    { "USB power", "Con USB" },
++    { "Charging %d%%", "Cargando %d%%" },
++    { "Battery %d%%", "Bateria %d%%" },
++};
++
++static const muse_lang_entry_t MESSAGES[] = {
++    /* The voice path */
++    { "Waking up...", "DESPERTANDO..." },
++    { "LISTENING...", "ESCUCHANDO..." },
++    { "Recording...", "GRABANDO..." },
++    { "LISTENING %.1fs", "ESCUCHANDO %.1fs" },
++    { "Recording %.1fs", "GRABANDO %.1fs" },
++    { "Sending voice note", "ENVIANDO AUDIO" },
++    { "Note sent, waiting for Muse", "ENVIADO, ESPERANDO RESPUESTA" },
++    { "Hold to talk", "MANTÉN PRESIONADO PARA HABLAR" },
++    { "Record a longer note", "GRABA UN AUDIO MÁS LARGO" },
++    { "Microphone error, try again", "ERROR DEL MICRÓFONO, PRUEBA DE NUEVO" },
++    { "SET UP MUSE FIRST", "PRIMERO CONFIGÚRAME" },
++    { "Set up Muse first", "PRIMERO CONFIGÚRAME" },
++    { "Not now", "AHORA NO" },
++    { "No Wi-Fi", "SIN WI-FI" },
++    { "Audio didn't start", "EL AUDIO NO ARRANCÓ" },
++    { "Muse has an answer", "TENGO UNA RESPUESTA" },
++    { "No reply yet", "TODAVÍA SIN RESPUESTA" },
++    { "One moment...", "UN MOMENTO..." },
++    { "Input lost, press again", "SE PERDIÓ, PRESIONA DE NUEVO" },
++    { "Mic buffer full, release and retry", "MICRÓFONO LLENO, SUELTA Y REPITE" },
++    { "Reply missed, hold to try again", "SE PERDIÓ LA RESPUESTA, REPITE" },
++    /* Notes saved to send later */
++    { "Couldn't save the note", "NO PUDE GUARDAR EL AUDIO" },
++    { "Saved, will try again", "GUARDADO, LO INTENTO DE NUEVO" },
++    { "Saved, sends when online", "GUARDADO, SE ENVÍA CON INTERNET" },
++    { "Sending saved note", "ENVIANDO AUDIO GUARDADO" },
++    { "Saved note sent", "AUDIO GUARDADO ENVIADO" },
++    { "COULDN'T SEND A SAVED NOTE", "NO PUDE ENVIAR EL AUDIO GUARDADO" },
++    { "Saved note: will try again", "AUDIO GUARDADO: LO INTENTO DE NUEVO" },
++    { "Notes still waiting to send", "HAY AUDIOS ESPERANDO ENVÍO" },
++    { "MAY HAVE SENT - SEE MUSE APP", "QUIZÁS SE ENVIÓ" },
++    /* A turn that failed */
++    { "CAN'T REACH MUSE", "SIN CONEXIÓN" },
++    { "Can't reach Muse", "SIN CONEXIÓN" },
++    { "MUSE NOT SET UP", "FALTA CONFIGURARME" },
++    { "LOST CONNECTION TO MUSE", "SE CORTÓ LA CONEXIÓN" },
++    { "NO REPLY FROM MUSE", "NO LLEGÓ RESPUESTA" },
++    { "DIDN'T CATCH THAT", "NO ENTENDÍ, REPITE POR FAVOR" },
++    { "Didn't catch that", "NO ENTENDÍ, REPITE POR FAVOR" },
++    { "MUSE STOPPED LISTENING", "DEJÉ DE ESCUCHAR" },
++    { "MUSE COULDN'T LISTEN", "NO PUDE ESCUCHAR" },
++    { "MUSE DIDN'T TAKE IT", "NO LO RECIBÍ" },
++    { "INTERRUPTED", "INTERRUMPIDO" },
++    { "CANCELLED", "CANCELADO" },
++    { "SETTINGS CHANGED", "AJUSTES CAMBIADOS" },
++    { "REPLY TOO LONG", "RESPUESTA DEMASIADO LARGA" },
++    { "REPLY TOO LONG: SEE MUSE APP", "RESPUESTA DEMASIADO LARGA" },
++    { "REPLY BUFFER LIMIT - TRY AGAIN", "RESPUESTA AL LÍMITE, PRUEBA DE NUEVO" },
++    { "MUSE REPLY ACCESS DENIED (403)", "ACCESO DENEGADO (403)" },
++    { "MUSE REPLY AUTH REQUIRED (401)", "FALTA LA CLAVE (401)" },
++    { "CAN'T SUBSCRIBE TO MUSE", "NO RECIBO MENSAJES" },
++    { "CAN'T KEEP UP", "NO DOY ABASTO" },
++    { "OUT OF MEMORY", "SIN MEMORIA" },
++    /* Live calls */
++    { "Connecting to Muse...", "CONECTANDO..." },
++    { "Hanging up...", "CORTANDO..." },
++    { "Hold yellow to talk", "MANTÉN EL AMARILLO PARA HABLAR" },
++    { "In a call, press to hang up", "EN LLAMADA, PRESIONA PARA CORTAR" },
++    /* Buttons and power */
++    { "Speaker on", "ALTAVOZ ENCENDIDO" },
++    { "Speaker off", "ALTAVOZ APAGADO" },
++    { "Hold to mute", "MANTÉN PARA SILENCIAR" },
++    { "Hold to unmute", "MANTÉN PARA ACTIVAR EL SONIDO" },
++    { "Hold to power off", "MANTÉN PARA APAGAR" },
++    { "Goodbye!", "ADIÓS!" },
++    { "Couldn't power off", "NO PUDE APAGARME" },
++    { "Phone setup on", "AJUSTE POR CELULAR ENCENDIDO" },
++    { "Phone setup: %s", "AJUSTE POR CELULAR: %s" },
++    { "Phone setup off", "AJUSTE POR CELULAR APAGADO" },
++    { "Resetting...", "RESTABLECIENDO..." },
++    { "RESTARTING...", "REINICIANDO..." },
++};
++
++static const muse_lang_entry_t MENU[] = {
++    /* Rows */
++    { "Volume", "Volumen" },
++    { "Speaker", "Altavoz" },
++    { "Brightness", "Brillo" },
++    { "Mic gain", "Ganancia del mic" },
++    { "Auto-sleep", "Reposo automático" },
++    { "Text size", "Tamaño del texto" },
++    { "Phone setup", "Ajuste por celular" },
++    { "Status", "Estado" },
++    { "Battery", "Batería" },
++    { "Reset pairing", "Rehacer vinculación" },
++    { "Screen off", "Apagar pantalla" },
++    { "Power off", "Apagar" },
++    { "Close menu", "Cerrar menú" },
++    /* What the talk button does */
++    { "Change", "Cambiar" },
++    { "Toggle", "Alternar" },
++    { "Open", "Abrir" },
++    { "Select", "Elegir" },
++    { "Close", "Cerrar" },
++    { "Back", "Volver" },
++    { "Reset", "Restablecer" },
++    { "Cancel", "Cancelar" },
++    { "Esc Back", "Esc Volver" },
++    { "Esc Cancel", "Esc Cancelar" },
++    { LV_SYMBOL_DOWN " Down", LV_SYMBOL_DOWN " Bajar" },
++    { "Down " LV_SYMBOL_RIGHT, "Bajar " LV_SYMBOL_RIGHT },
++    /* Values */
++    { "On", "Sí" },
++    { "Off", "No" },
++    { "Not set", "Sin configurar" },
++    { "Joining", "Conectando" },
++    { "Failed", "Falló" },
++    { "Not found", "No encontrada" },
++    { "Never", "Nunca" },
++    { "30 s", "30 s" },
++    { "1 min", "1 min" },
++    { "2 min", "2 min" },
++    { "5 min", "5 min" },
++    { "10 min", "10 min" },
++    { "Small", "Pequeño" },
++    { "Medium", "Mediano" },
++    { "Large", "Grande" },
++    { "Extra small", "Muy pequeño" },
++    { "Extra large", "Muy grande" },
++    { "Custom", "Personalizado" },
++    /* Titles */
++    { "MENU", "MENÚ" },
++    { "MENU  ^v Move  <> Change", "MENÚ  ^v Mover  <> Cambiar" },
++    /* Pages, their columns lined up as in the English */
++    { "Wi-Fi %s\nIP    %s\nLink  %s\nMuse  %s\nPhone %s\nPower %s\nVer   %s", "Wi-Fi %s\nIP    %s\nRed   %s\nNube  %s\nCel   %s\nEnerg %s\nVer   %s" },
++    { "off", "apag." },
++    { "offline", "sin red" },
++    { "Connected", "Conectada" },
++    { "Starting", "Iniciando" },
++    { "Ready to pair", "Lista para vincular" },
++    { "App connected", "App conectada" },
++    { "Confirm pairing", "Confirma la vinculación" },
++    { "Connecting", "Conectando" },
++    { "Online", "En línea" },
++    { "Offline", "Sin conexión" },
++    { "Error", "Error" },
++    { "Not set up", "Sin configurar" },
++    { "Saved", "Guardado" },
++    { "Can't connect", "No conecta" },
++    { "Unplug USB to\nmeasure how\nlong the\nbattery lasts.", "Desenchufa el\nUSB para medir\ncuánto dura\nla batería." },
++    { "%s %s\nBatt  %d>%d%%\nRate  %s\nFull  %s\nOff   %s\nSleep %s\nWakes %s\nBusy  %s", "%s %s\nBat   %d>%d%%\nRitmo %s\nLlena %s\nApag  %s\nSueño %s\nDesp. %s\nOcup. %s" },
++    { "On batt", "Con batería" },
++    { "Last run", "Última" },
++    { "Turn Muse off?\n\nPress the %s button to turn it back on.", "¿Apagar la llama?\n\nPresiona el botón %s para encenderla." },
++    { "Forget Wi-Fi and the Muse app pairing, then restart?", "¿Olvidar el Wi-Fi y la vinculación, y reiniciar?" },
++    /* The pairing card */
++    { "Pairing code", "Código de vinculación" },
++    { "Enter on phone", "Escríbelo en el celular" },
++    { "Enter it on your phone", "Escríbelo en tu celular" },
++    { "Press", "Presiona" },
++    { "Press button", "Presiona el botón" },
++    { "%s button", "Botón %s" },
++    { "Press the %s button", "Presiona el botón %s" },
++    { "Muse app", "App Muse" },
++    { "Pair with Muse", "Vincular con la app" },
++    { "Confirm", "Confirmar" },
++    { "Tap Confirm to pair", "Toca Confirmar" },
++    /* The latest reply page */
++    { "LATEST REPLY", "ÚLTIMA RESPUESTA" },
++    { "No reply yet", "Todavía sin respuesta" },
++    { "New reply", "Respuesta nueva" },
++    { "Latest reply unavailable", "No hay última respuesta" },
++    /* The touch settings pages */
++    { "Settings", "AJUSTES" },
++    { "Run apps", "Usar apps" },
++    { "Apps", "Apps" },
++    { "Muse", "Conexión" },
++    { "Bluetooth", "Bluetooth" },
++    { "Screen", "Pantalla" },
++    { "Sound", "Sonido" },
++    { "Sleep", "Reposo" },
++    { "Phone camera", "Cámara del celular" },
++    { "Not nearby", "No está cerca" },
++    { "Mic only", "Solo micrófono" },
++    { "No audio", "Sin audio" },
++    { "Muted", "Silenciado" },
++    { "Ready", "Lista" },
++    { "No phone", "Sin celular" },
++    { "10 seconds", "10 segundos" },
++    { "30 seconds", "30 segundos" },
++    { "1 minute", "1 minuto" },
++    { "2 minutes", "2 minutos" },
++    { "5 minutes", "5 minutos" },
++    { "Show", "Mostrar" },
++    { "Hide", "Ocultar" },
++    { "Password", "Contraseña" },
++    { "Empty if it's open", "Vacía si es abierta" },
++    { "Other network", "Otra red" },
++    { "Network name", "Nombre de la red" },
++    { "Saved networks", "Redes guardadas" },
++    { "Tap to forget", "Toca para olvidar" },
++    { "Hidden", "Oculta" },
++    { "saved", "guardada" },
++    { "secured", "con clave" },
++    { "open", "abierta" },
++    { "saved  ", "guardada  " },
++    { "open  ", "abierta  " },
++    { "No networks found", "No encontré redes" },
++    { "WI-FI", "WI-FI" },
++    { LV_SYMBOL_REFRESH "  Scan for networks", LV_SYMBOL_REFRESH "  Buscar redes" },
++    { "Other network...", "Otra red..." },
++    { "MAC address", "Dirección MAC" },
++    { "Muse remembers up to 8 networks and joins the strongest one in range. Tap a saved one twice to forget it.", "La llama recuerda hasta 8 redes y se conecta a la de mejor señal. Toca dos veces una red guardada para olvidarla." },
++    { "Wi-Fi is off", "Wi-Fi apagado" },
++    { "No saved networks. Scan and pick one.", "No hay redes guardadas. Busca y elige una." },
++    { "Joining %s\n%s", "Conectando a %s\n%s" },
++    { "Connected to %s\n%s", "Conectada a %s\n%s" },
++    { "Connected to %s\n%s  -  %d dBm", "Conectada a %s\n%s  -  %d dBm" },
++    { "No saved network nearby\nLooking again within a minute", "No hay redes guardadas cerca\nVuelvo a buscar en un minuto" },
++    { "Couldn't join %s\n%s", "No pude conectarme a %s\n%s" },
++    { "Scanning...", "Buscando..." },
++    { "PROXY", "PROXY" },
++    { "Configure Proxy", "Configurar proxy" },
++    { "Port", "Puerto" },
++    { "Username", "Usuario" },
++    { "Save", "Guardar" },
++    { "Proxy server", "Servidor proxy" },
++    { "Host name or IP", "Nombre del host o IP" },
++    { "Proxy port", "Puerto del proxy" },
++    { "Proxy username", "Usuario del proxy" },
++    { "Proxy password", "Contraseña del proxy" },
++    { "Invalid; select mode", "No válido; elige el modo" },
++    { "Check server, port and authentication", "Revisa servidor, puerto y usuario" },
++    { "Saving...", "Guardando..." },
++    { "Save failed; try again", "No se guardó; prueba de nuevo" },
++    { "Busy or network forgotten; try again", "Ocupada o red olvidada; prueba de nuevo" },
++    { "Cloud connections use this network's proxy. Local traffic stays direct.", "Las conexiones a internet usan el proxy de esta red. El tráfico local va directo." },
++    { "SDK token", "Token del SDK" },
++    { "Empty keeps the current one; a new one restarts", "Vacío deja el actual; uno nuevo reinicia" },
++    { "Muse server", "Servidor de Muse" },
++    { "Empty for the default", "Vacío para el de siempre" },
++    { "VM ID", "ID de la VM" },
++    { "Optional", "Opcional" },
++    { "Device token", "Token del aparato" },
++    { "Empty keeps the current one", "Vacío deja el actual" },
++    { "Resetting...", "Restableciendo..." },
++    { "Tap again to reset", "Toca otra vez para restablecer" },
++    { "MUSE", "CONEXIÓN" },
++    { "Server", "Servidor" },
++    { "Test connection", "Probar conexión" },
++    { "not paired", "sin vincular" },
++    { "paired", "vinculada" },
++    { "paired with another SDK token, pair again to use this one", "vinculada con otro token; vincula de nuevo para usar este" },
++    { "Muse app: %s\n%s", "App Muse: %s\n%s" },
++    { "Set here", "Puesto aquí" },
++    { "Set", "Puesto" },
++    { "Not a token", "No es un token" },
++    { "Not allowed", "No permitido" },
++    { "Forget paired phones", "Olvidar celulares vinculados" },
++    { "Visible as %s", "Visible como %s" },
++    { "Phone connected\n%s", "Celular conectado\n%s" },
++    { "Paired", "Vinculada" },
++    { "Waiting for pairing", "Esperando vinculación" },
++    { "Voice notes", "Mensajes de voz" },
++    { "Off: hold yellow to talk live, release to listen; blue ends the call. On: hold yellow to send a voice note. Applies to the next call.", "No: mantén el amarillo para hablar en vivo y suelta para escuchar; el azul corta. Sí: mantén el amarillo para mandar un audio. Vale desde la próxima llamada." },
++    { "Mic level", "Nivel del mic" },
++    { "Talk at arm's length: the bar should reach green (-30 to -15 dBFS) without going orange.", "Habla con el brazo estirado: la barra debe llegar al verde (-30 a -15 dBFS) sin pasar al naranja." },
++    { LV_SYMBOL_EYE_CLOSE "  Sleep now", LV_SYMBOL_EYE_CLOSE "  Dormir ahora" },
++    { "Used", "Usado" },
++    { "A full charge", "Carga completa" },
++    { "Chip asleep", "Chip dormido" },
++    { "Wakes", "Despertares" },
++    { "CPU busy", "CPU ocupada" },
++    { LV_SYMBOL_REFRESH "  Start over", LV_SYMBOL_REFRESH "  Empezar de nuevo" },
++    { "Measures from unplugging USB until it's plugged back in. The gauge moves in 1% steps, so give it a few hours. Chip asleep is time in light sleep; CPU busy is time a core was running a task.", "Mide desde que sacas el USB hasta que lo vuelves a enchufar. El medidor avanza de a 1 %, así que dale unas horas. Chip dormido es el tiempo en sueño liviano; CPU ocupada es el tiempo que un núcleo estuvo trabajando." },
++    { "%d h %d min", "%d h %d min" },
++    { "%d min", "%d min" },
++    { "No battery", "Sin batería" },
++    { "Unplug USB to start measuring.", "Desenchufa el USB para empezar a medir." },
++    { "On battery for %s", "Con batería hace %s" },
++    { "Last run: %s on battery", "La última vez: %s con batería" },
++    { "None", "Nada" },
++    { "lasts ~%d h", "dura ~%d h" },
++    { "measuring", "midiendo" },
++    { "%d%% so far", "%d%% hasta ahora" },
++    { "Also kept awake by: %s", "También la mantuvo despierta: %s" },
++    /* More rows of the touch settings pages */
++    { "Display", "Pantalla" },
++    { "Talk", "Hablar" },
++    { "About", "Acerca de" },
++    { "Both", "Ambos" },
++    { "Button", "Botón" },
++    { "Screen only", "Solo pantalla" },
++    { "Button only", "Solo botón" },
++    { "Screen and button", "Pantalla y botón" },
++    { "Screen timeout", "Apagar pantalla" },
++    { "Sleep when charged", "Dormir con carga llena" },
++    { "Wake from sleep", "Despertar" },
++    { "Lift to wake", "Levantar para despertar" },
++    { "Always", "Siempre" },
++    { "After 5 min", "A los 5 min" },
++    { "Live call", "Llamada en vivo" },
++    { "Live call row", "Fila de llamada" },
++    { "Photo with voice notes", "Foto con los audios" },
++    { "Wake word", "Palabra de activación" },
++    { "Vibrate to talk", "Vibrar al hablar" },
++    { "Vibration", "Vibración" },
++    { "Passcode", "Código" },
++    { "Turn passcode on", "Activar código" },
++    { "Change passcode", "Cambiar código" },
++    { "Change code", "Cambiar código" },
++    { "Lock", "Bloquear" },
++    { "Theme", "Tema" },
++    { "Appearance", "Apariencia" },
++    { "Automatic", "Automática" },
++    { "Dark", "Oscura" },
++    { "Light", "Clara" },
++    { "Avatar", "Personaje" },
++    { "Built-in", "Incluido" },
++    { "Pixel Muse", "Llama pixel" },
++    { "My Muse", "Mi llama" },
++    { "Source", "Origen" },
++    { "Watch face", "Esfera" },
++    { "Size", "Tamaño" },
++    { "Tap again", "Toca otra vez" },
++    { "Tap again to restart", "Toca otra vez para reiniciar" },
++    { "Restarting...", "Reiniciando..." },
++    { "Rebooting...", "Reiniciando..." },
++    { "Reading...", "Leyendo..." },
++    { "Free memory", "Memoria libre" },
++    { "Last reset", "Último reinicio" },
++    { "Model", "Modelo" },
++    { "Not connected", "Sin conexión" },
++    { "Other", "Otro" },
++    { "Unplug first", "Desenchufa primero" },
++    { "Power on", "Encender" },
++    { "Developer", "Desarrollo" },
++    { "Developer mode", "Modo desarrollo" },
++    { "Developer mode on", "Modo desarrollo activo" },
++    { "Tests", "Pruebas" },
++    { "Test tone", "Probar sonido" },
++    { "Start", "Empezar" },
++    { "Stop", "Parar" },
++    { "Listening", "Escuchando" },
++    { "Refresh now", "Actualizar ahora" },
++    { "Weather", "Clima" },
++    { "On USB the screen times out as on battery. Tap the screen, press a button or plug in USB to wake.", "Con USB la pantalla se apaga igual que con batería. Toca la pantalla, presiona un botón o enchufa el USB para despertarla." },
++    { "Never keeps a lit screen on while USB is in and the battery is at 90% or more.", "Nunca deja la pantalla prendida mientras el USB está enchufado y la batería tiene 90% o más." },
++    { "Never keeps a lit screen on from when the charger reports full until USB is unplugged.", "Nunca deja la pantalla prendida desde que la carga está llena hasta que se desenchufa el USB." },
++    { "Lift to wake: lift and tilt the screen toward you. ", "Levantar para despertar: levanta e inclina la pantalla hacia ti. " },
++    { "Motion controls use extra battery and cannot wake a powered-off device.", "Los gestos gastan más batería y no encienden un aparato apagado." },
++    { LV_SYMBOL_POWER "  Power off", LV_SYMBOL_POWER "  Apagar" },
++    { "Restart", "Reiniciar" },
++};
+ #endif /* language tables */
+ 
+ static const char *lookup(const muse_lang_entry_t *t, size_t n, const char *en)
+@@ -554,6 +923,9 @@
+  * settings pages). */
+ #if CONFIG_MUSE_UI_LANG_VI
+ #define LANG_FONT(px) muse_font_vi_##px
++#elif CONFIG_MUSE_UI_LANG_ES
++#define LANG_FONT(px) muse_font_es_##px
++#define LANG_FONT_16 1
+ #else
+ #define LANG_FONT(px) muse_font_pt_##px
+ #define LANG_FONT_16 1
+@@ -661,11 +1033,15 @@
+ }
+ #endif
+ 
+-#if CONFIG_MUSE_UI_LANG_PT_BR
+-/* The letters fonts/muse_font_pt_<px>.c and the caption font have. */
++#if CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
++/* The letters fonts/muse_font_pt_<px>.c (or _es_) and the caption font have. */
+ static bool pt_letter(uint32_t c)
+ {
++#if CONFIG_MUSE_UI_LANG_ES
++    static const char LETTERS[] = "ÁÉÍÓÚÜÑáéíóúüñ¡¿";
++#else
+     static const char LETTERS[] = "ÀÁÂÃÇÉÊÍÓÔÕÚÜàáâãçéêíóôõúü";
++#endif
+     const unsigned char *p = (const unsigned char *)LETTERS;
+     while (*p) {
+         uint32_t l = ((uint32_t)(p[0] & 0x1F) << 6) | (p[1] & 0x3F);
+@@ -680,11 +1056,15 @@
+ 
+ bool muse_lang_showable(const char *text)
+ {
+-#if CONFIG_MUSE_UI_LANG_PT_BR
++#if CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
+     bool accented = false;
+     for (const unsigned char *p = (const unsigned char *)text; *p;) {
+         if (*p < 0x80) {
+             p++;
++#if CONFIG_MUSE_UI_LANG_ES
++        } else if (p[0] == 0xEF && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
++            p += 3;   /* LVGL's symbols (LV_SYMBOL_LEFT), in every font */
++#endif
+         } else if ((p[0] & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80
+                    && pt_letter(((uint32_t)(p[0] & 0x1F) << 6) | (p[1] & 0x3F))) {
+             accented = true;
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -213,14 +213,36 @@
+     s_bt_onoff = s_menu_factor > 1.0 && (nc.x > room || nc.x > s_value_w);
+ }
+ 
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's own look: cocoa pages, caramel cards, cream text, a pink
++ * title with a caramel underline, like her fur and her blush. */
++#define COLOR_TEXT 0xfff4e6
++#define COLOR_DIM 0xc9a68a
++#define COLOR_CARD 0x3b281f
++#define COLOR_CARD_PRESSED 0x5e3f2f
++#define COLOR_ACCENT 0xffb46b
++#define COLOR_TITLE 0xff9ec4
++#define COLOR_TRACK 0x5a4033
++#define COLOR_TRACK_DIM 0x4a3329
++#define COLOR_CARD_EDGE 0x5c4232
++#define COLOR_PAGE_TOP 0x2e1e17
++#define COLOR_PAGE_BOTTOM 0x120b08
++#define COLOR_OK 0x8ee6a8
++#define COLOR_WARN 0xffc85c
++#define COLOR_DANGER 0xff6b6b
++#else
+ #define COLOR_TEXT 0xf2efff
+ #define COLOR_DIM 0x8b84a8
+ #define COLOR_CARD 0x1a1530
+ #define COLOR_CARD_PRESSED 0x2e2552
+ #define COLOR_ACCENT 0xa77dff
++#define COLOR_TITLE COLOR_ACCENT
++#define COLOR_TRACK 0x3a3358
++#define COLOR_TRACK_DIM 0x2a2345
+ #define COLOR_OK 0x6ff0bf
+ #define COLOR_WARN 0xffb45c
+ #define COLOR_DANGER 0xff5c5c
++#endif
+ 
+ typedef void (*text_done_cb_t)(const char *text);
+ 
+@@ -345,7 +367,7 @@
+ 
+ /* Screen text in Brazilian Portuguese (muse_lang.c); the other languages
+  * keep these pages in English. */
+-#if CONFIG_MUSE_UI_LANG_PT_BR
++#if CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
+ #define T(en) muse_lang_menu(en)
+ #else
+ #define T(en) (en)
+@@ -363,7 +385,7 @@
+ 
+ static const lv_font_t *settings_font(const lv_font_t *font)
+ {
+-#if CONFIG_MUSE_UI_LANG_PT_BR
++#if CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
+     /* unscii has no accented letters: Montserrat 16 with the Portuguese ones. */
+     if (font == &lv_font_unscii_16) {
+         font = &lv_font_montserrat_16;
+@@ -384,7 +406,7 @@
+ /* A label's font with the screen language's letters, at the size given. */
+ static const lv_font_t *lang_font(const lv_font_t *font)
+ {
+-#if CONFIG_MUSE_UI_LANG_PT_BR
++#if CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
+     if (font == &lv_font_unscii_16) {
+         font = &lv_font_montserrat_16;   /* unscii has no accented letters */
+     }
+@@ -495,17 +517,33 @@
+     lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+     lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+     catch_swipes(p);
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++    lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
++    lv_obj_set_style_bg_color(p, lv_color_hex(COLOR_PAGE_TOP), 0);
++    lv_obj_set_style_bg_grad_color(p, lv_color_hex(COLOR_PAGE_BOTTOM), 0);
++    lv_obj_set_style_bg_grad_dir(p, LV_GRAD_DIR_VER, 0);
++#endif
+ 
+     char text[48];
+-    snprintf(text, sizeof(text), "%s%s", back ? LV_SYMBOL_LEFT " " : "", title);
++    snprintf(text, sizeof(text), "%s%s", back ? LV_SYMBOL_LEFT " " : "", T(title));
+     lv_obj_t *hit = lv_obj_create(p);
+     lv_obj_remove_style_all(hit);
+     lv_obj_set_size(hit, LV_SIZE_CONTENT, 44);
+     lv_obj_set_style_pad_hor(hit, 12, 0);
+     lv_obj_remove_flag(hit, LV_OBJ_FLAG_SCROLLABLE);
+     const lv_font_t *tf = compact ? &lv_font_montserrat_16 : s_font_title;
+-    lv_obj_t *t = label(hit, tf, COLOR_ACCENT, text);
++    lv_obj_t *t = label(hit, tf, COLOR_TITLE, text);
+     lv_obj_center(t);
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++    /* A short caramel underline under the title. */
++    lv_obj_t *u = lv_obj_create(hit);
++    lv_obj_remove_style_all(u);
++    lv_obj_set_size(u, 26, 3);
++    lv_obj_set_style_radius(u, 2, 0);
++    lv_obj_set_style_bg_opa(u, LV_OPA_COVER, 0);
++    lv_obj_set_style_bg_color(u, lv_color_hex(COLOR_ACCENT), 0);
++    lv_obj_align(u, LV_ALIGN_CENTER, 0, lv_font_get_line_height(tf) / 2 + 2);
++#endif
+     /* The title's capitals start at title_top, the hit area
+      * centered on them. */
+     int title_y = compact ? (back ? 2 : 0)
+@@ -541,6 +579,11 @@
+     lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+     muse_theme_set_style_bg_color(c, lv_color_hex(COLOR_CARD), 0);
+     muse_theme_set_style_bg_color(c, lv_color_hex(COLOR_CARD_PRESSED), LV_STATE_PRESSED);
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++    lv_obj_set_style_border_width(c, 1, 0);
++    lv_obj_set_style_border_color(c, lv_color_hex(COLOR_CARD_EDGE), 0);
++    lv_obj_set_style_border_color(c, lv_color_hex(COLOR_ACCENT), LV_STATE_PRESSED);
++#endif
+     lv_obj_set_style_pad_hor(c, s_pad, 0);
+     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);
+     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+@@ -768,7 +811,7 @@
+         wraps(t, 1);   /* its width: the flex grow's */
+         lv_obj_set_size(sw, 44, 24);
+     }
+-    muse_theme_set_style_bg_color(sw, lv_color_hex(0x3a3358), LV_PART_MAIN);
++    muse_theme_set_style_bg_color(sw, lv_color_hex(COLOR_TRACK), LV_PART_MAIN);
+     muse_theme_set_style_bg_color(sw, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR | LV_STATE_CHECKED);
+     if (on) {
+         lv_obj_add_state(sw, LV_STATE_CHECKED);
+@@ -821,7 +864,7 @@
+     lv_obj_align(s, LV_ALIGN_TOP_MID, 0, 40);
+     lv_slider_set_range(s, lo, hi);
+     lv_slider_set_value(s, value, LV_ANIM_OFF);
+-    muse_theme_set_style_bg_color(s, lv_color_hex(0x2a2345), LV_PART_MAIN);
++    muse_theme_set_style_bg_color(s, lv_color_hex(COLOR_TRACK_DIM), LV_PART_MAIN);
+     muse_theme_set_style_bg_color(s, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR);
+     muse_theme_set_style_bg_color(s, lv_color_hex(COLOR_TEXT), LV_PART_KNOB);
+     lv_obj_set_style_pad_all(s, 6, LV_PART_KNOB);
+@@ -1991,7 +2034,7 @@
+     lv_obj_set_size(s_mic_bar, lv_pct(94), 10);
+     lv_obj_align(s_mic_bar, LV_ALIGN_TOP_MID, 0, 26);
+     lv_bar_set_range(s_mic_bar, 0, 60);   /* -70..-10 dBFS */
+-    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(0x2a2345), LV_PART_MAIN);
++    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(COLOR_TRACK_DIM), LV_PART_MAIN);
+     lv_obj_set_style_anim_duration(s_mic_bar, 80, 0);
+     if (muse_board->epaper) {
+         lv_obj_add_flag(meter, LV_OBJ_FLAG_HIDDEN);
+@@ -2359,7 +2402,7 @@
+     }
+     s_pass_sw = lv_switch_create(c);
+     lv_obj_set_size(s_pass_sw, 60, 32);
+-    lv_obj_set_style_bg_color(s_pass_sw, lv_color_hex(0x3a3358), LV_PART_MAIN);
++    lv_obj_set_style_bg_color(s_pass_sw, lv_color_hex(COLOR_TRACK), LV_PART_MAIN);
+     lv_obj_set_style_bg_color(s_pass_sw, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR | LV_STATE_CHECKED);
+     lv_obj_add_state(s_pass_sw, LV_STATE_CHECKED);
+     lv_obj_add_event_cb(s_pass_sw, on_pass_sw, LV_EVENT_VALUE_CHANGED, NULL);
+@@ -2790,7 +2833,7 @@
+     lv_obj_set_size(b, s_row_h - 12, s_row_h - 12);
+     lv_obj_set_style_radius(b, s_radius / 2 + 2, 0);
+     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+-    lv_obj_set_style_bg_color(b, lv_color_hex(0x3a3358), 0);
++    lv_obj_set_style_bg_color(b, lv_color_hex(COLOR_TRACK), 0);
+     lv_obj_set_style_bg_color(b, lv_color_hex(COLOR_CARD_PRESSED), LV_STATE_PRESSED);
+     lv_obj_t *l = label(b, s_font_label, COLOR_TEXT, sym);
+     lv_obj_center(l);
+--- a/esp32/components/muse/muse_ui.c
++++ b/esp32/components/muse/muse_ui.c
+@@ -153,6 +153,21 @@
+ #define COLOR_DOT_OFF 0x464646   /* white on, #464646 off */
+ #define COLOR_DOT_ON 0xffffff
+ #define COLOR_LIT 0xf2efff
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's colors (CONFIG_MUSE_UI_LLAMA_LOOK). */
++#undef COLOR_DIM
++#define COLOR_DIM 0xc9a68a
++#undef COLOR_CAPTION
++#define COLOR_CAPTION 0xffe6cc
++#undef COLOR_RING_BG
++#define COLOR_RING_BG 0x1f140f
++#undef COLOR_METER_OFF
++#define COLOR_METER_OFF 0x2e1e17
++#undef COLOR_ACCENT
++#define COLOR_ACCENT 0xffb46b
++#undef COLOR_LIT
++#define COLOR_LIT 0xfff4e6
++#endif
+ #define SETTINGS_TICK_S 0.25f
+ #define MENU_IDLE_CLOSE_MS 30000   /* an idle menu closes after 30 s */
+ #define STUCK_PRESS_MS 60000       /* a touch held this long stops counting as activity */
+@@ -4295,7 +4310,7 @@
+     /* No speaker, so every caption is read, the long "SENT:" prompt of a
+      * swipe-down card included: Montserrat 14 puts it on a page or two. */
+     muse_settings_set_text_size_default(MUSE_TEXT_XSMALL);
+-#elif CONFIG_MUSE_UI_LANG_PT_BR
++#elif CONFIG_MUSE_UI_LANG_PT_BR || CONFIG_MUSE_UI_LANG_ES
+     muse_settings_set_text_size_default(s_small ? MUSE_TEXT_SMALL : MUSE_TEXT_LARGE);
+ #else
+     muse_settings_set_text_size_default(s_small ? MUSE_TEXT_SMALL : MUSE_TEXT_XLARGE);
+--- a/esp32/components/muse/muse_home.c
++++ b/esp32/components/muse/muse_home.c
+@@ -65,6 +65,19 @@
+ #define COLOR_BATTERY 0xc8c8c8
+ #define COLOR_BATTERY_LOW 0xe53935
+ #define COLOR_ACCENT 0xa77dff
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's colors (CONFIG_MUSE_UI_LLAMA_LOOK). */
++#undef COLOR_TEXT
++#define COLOR_TEXT 0xfff4e6
++#undef COLOR_DIM
++#define COLOR_DIM 0xc9a68a
++#undef COLOR_CARD
++#define COLOR_CARD 0x3b281f
++#undef COLOR_SPEAKER
++#define COLOR_SPEAKER 0x5e3f2f
++#undef COLOR_ACCENT
++#define COLOR_ACCENT 0xffb46b
++#endif
+ 
+ #define CALL_HOLD_MS 600        /* a long press starts (or ends) a Live call */
+ #define TALK_HOLD_MS 250        /* the hold threshold, as muse_voice.c's */
+--- a/esp32/components/muse/muse_keypad.c
++++ b/esp32/components/muse/muse_keypad.c
+@@ -24,6 +24,17 @@
+ #define COLOR_CARD 0x1a1530
+ #define COLOR_CARD_PRESSED 0x2e2552
+ #define COLOR_ACCENT 0xa77dff
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's colors (CONFIG_MUSE_UI_LLAMA_LOOK). */
++#undef COLOR_TEXT
++#define COLOR_TEXT 0xfff4e6
++#undef COLOR_CARD
++#define COLOR_CARD 0x3b281f
++#undef COLOR_CARD_PRESSED
++#define COLOR_CARD_PRESSED 0x5e3f2f
++#undef COLOR_ACCENT
++#define COLOR_ACCENT 0xffb46b
++#endif
+ 
+ #define TAP_MS 1000    /* a second tap on the same key within this steps to its next character */
+ #define HOLD_MS 600    /* holding a letter key this long types its digit */
+--- a/esp32/components/muse/muse_menu.c
++++ b/esp32/components/muse/muse_menu.c
+@@ -57,6 +57,19 @@
+ #define COLOR_SELECTED 0x2e2552
+ #define COLOR_RULE 0x2a2345
+ #define COLOR_DANGER 0xff5c5c
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's colors (CONFIG_MUSE_UI_LLAMA_LOOK). */
++#undef COLOR_TEXT
++#define COLOR_TEXT 0xfff4e6
++#undef COLOR_DIM
++#define COLOR_DIM 0xc9a68a
++#undef COLOR_ACCENT
++#define COLOR_ACCENT 0xffb46b
++#undef COLOR_SELECTED
++#define COLOR_SELECTED 0x5e3f2f
++#undef COLOR_RULE
++#define COLOR_RULE 0x4a3329
++#endif
+ 
+ /* 128 px screens want a smaller face than the 14 px every board has. */
+ #if LV_FONT_MONTSERRAT_12
+--- a/esp32/components/muse/muse_passcode_ui.c
++++ b/esp32/components/muse/muse_passcode_ui.c
+@@ -56,6 +56,21 @@
+ #define COLOR_ACCENT 0xa77dff
+ #define COLOR_DANGER 0xff5c5c
+ #define COLOR_KEY_TEXT_ON 0x14102a   /* the digit on the accent-filled key under the finger */
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's colors (CONFIG_MUSE_UI_LLAMA_LOOK). */
++#undef COLOR_TEXT
++#define COLOR_TEXT 0xfff4e6
++#undef COLOR_DIM
++#define COLOR_DIM 0xc9a68a
++#undef COLOR_CARD
++#define COLOR_CARD 0x3b281f
++#undef COLOR_FOCUS
++#define COLOR_FOCUS 0x5e3f2f
++#undef COLOR_ACCENT
++#define COLOR_ACCENT 0xffb46b
++#undef COLOR_KEY_TEXT_ON
++#define COLOR_KEY_TEXT_ON 0x2a1a12
++#endif
+ #define TRAIL_OPA 150                /* the trail, of 255 (59 %) */
+ 
+ /* The keypad's timing. */
+--- a/esp32/simulator/CMakeLists.txt
++++ b/esp32/simulator/CMakeLists.txt
+@@ -262,6 +262,19 @@
+     target_link_options(muse_simulator PRIVATE "-Wl,-U,_muse_pixel_cell_rgb565")
+ endif()
+ 
++# The llama's screen text in neutral Spanish, as CONFIG_MUSE_UI_LANG_ES does.
++option(MUSE_SIM_LANG_ES "Screen text in Spanish" ON)
++if(MUSE_SIM_LANG_ES)
++    target_sources(muse_simulator PRIVATE
++        "${MUSE_COMPONENT_DIR}/fonts/muse_font_latin_16.c"
++        "${MUSE_COMPONENT_DIR}/fonts/muse_font_es_12.c"
++        "${MUSE_COMPONENT_DIR}/fonts/muse_font_es_14.c"
++        "${MUSE_COMPONENT_DIR}/fonts/muse_font_es_16.c"
++        "${MUSE_COMPONENT_DIR}/fonts/muse_font_es_20.c"
++        "${MUSE_COMPONENT_DIR}/fonts/muse_font_es_28.c")
++    target_compile_definitions(muse_simulator PRIVATE CONFIG_MUSE_LATIN_FONT=1 CONFIG_MUSE_UI_LANG_ES=1 CONFIG_MUSE_UI_LLAMA_LOOK=1)
++endif()
++
+ if(MUSE_SIM_EMOJI)
+     target_sources(muse_simulator PRIVATE "${MUSE_COMPONENT_DIR}/fonts/muse_font_emoji_16.c")
+     target_compile_definitions(muse_simulator PRIVATE CONFIG_MUSE_EMOJI=1)

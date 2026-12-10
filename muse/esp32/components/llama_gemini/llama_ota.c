@@ -35,6 +35,7 @@
 
 #include "llama_priv.h"
 #include "muse_bootguard.h"
+#include "muse_lang.h"
 #include "muse_state.h"
 
 static const char *TAG = "llama.ota";
@@ -46,7 +47,7 @@ static const char *TAG = "llama.ota";
 static TaskHandle_t s_task;
 static volatile bool s_net;                      /* hay Wi-Fi */
 static volatile bool s_check_now;
-static char s_status[112] = "Sin buscar todavia";
+static char s_status[112] = "Sin buscar todavía";
 static char s_offered[32];
 static volatile int s_pct = -1;                  /* bajando: 0..100 */
 
@@ -130,27 +131,27 @@ static void install(void)
             last = s_pct = pct;
             snprintf(s_status, sizeof s_status, "Bajando %s: %d%%", s_offered, pct);
             muse_state_set_mode(MUSE_MODE_THINKING);
-            muse_state_set_caption("Actualizandome... %d%%", pct);
+            muse_state_set_caption("Actualizándome... %d%%", pct);
         }
         vTaskDelay(1);
     }
     s_pct = -1;
     if (err != ESP_OK || !esp_https_ota_is_complete_data_received(h)) {
         esp_https_ota_abort(h);
-        status("Se corto la bajada (%s)", esp_err_to_name(err));
+        status("Se cortó la bajada (%s)", esp_err_to_name(err));
         muse_state_set_mode(MUSE_MODE_IDLE);
         muse_state_set_caption("%s", "");
         return;
     }
     err = esp_https_ota_finish(h);   /* comprueba el hash y la firma */
     if (err != ESP_OK) {
-        status("La version nueva no paso el control (%s)", esp_err_to_name(err));
+        status("La versión nueva no pasó el control (%s)", esp_err_to_name(err));
         muse_state_set_mode(MUSE_MODE_IDLE);
         muse_state_set_caption("%s", "");
         return;
     }
     status("Instalada %s, reiniciando", s_offered);
-    muse_state_set_caption("%s", "Listo! Me reinicio...");
+    muse_state_set_caption("%s", "Listo, me reinicio...");
     vTaskDelay(pdMS_TO_TICKS(1500));
     esp_restart();
 }
@@ -174,13 +175,13 @@ static void check(bool by_hand)
     status("Buscando...", NULL);
     if (!offered(s_offered, sizeof s_offered)) return;
     if (ver_num(s_offered) <= ver_num(running)) {
-        status("Al dia (%s)", running);
+        status("Al día (%s)", running);
         return;
     }
     status("Hay una nueva: %s", s_offered);
     s_check_now = by_hand;
     if (!wait_idle()) {
-        status("Hay una nueva (%s), espero a que este quieta", s_offered);
+        status("Hay una nueva (%s), espero a que esté quieta", s_offered);
         return;
     }
     s_check_now = false;
@@ -210,7 +211,7 @@ static void tell_if_updated(bool fresh)
     ESP_LOGI(TAG, "actualizada: %s -> %s", before, now);
     vTaskDelay(pdMS_TO_TICKS(3000));
     muse_state_make_happy();
-    muse_state_set_caption("Me actualice! Version %s", v);
+    muse_state_set_caption("Me actualicé: versión %s", v);
     vTaskDelay(pdMS_TO_TICKS(8000));
     muse_state_set_caption("%s", "");
 }
@@ -321,19 +322,20 @@ void muse_settings_about_extra(lv_obj_t *list)
     lv_obj_t *b = lv_button_create(list);
     lv_obj_set_width(b, lv_pct(100));
     lv_obj_set_style_radius(b, 14, 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(0x7c5cff), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(0x5e3f2f), 0);
     lv_obj_set_style_pad_ver(b, 12, 0);
     lv_obj_t *t = lv_label_create(b);
-    lv_label_set_text(t, LV_SYMBOL_REFRESH "  Buscar actualizacion");
-    lv_obj_set_style_text_font(t, &lv_font_montserrat_16, 0);
+    lv_label_set_text(t, LV_SYMBOL_REFRESH "  Buscar actualización");
+    lv_obj_set_style_text_font(t, muse_lang_montserrat(&lv_font_montserrat_16), 0);
+    lv_obj_set_style_text_color(t, lv_color_hex(0xfff4e6), 0);
     lv_obj_center(t);
     lv_obj_add_event_cb(b, ui_click, LV_EVENT_CLICKED, NULL);
 
     s_ui_label = lv_label_create(list);
     lv_obj_set_width(s_ui_label, lv_pct(100));
     lv_label_set_long_mode(s_ui_label, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_style_text_font(s_ui_label, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(s_ui_label, lv_color_hex(0xb8b0c8), 0);
+    lv_obj_set_style_text_font(s_ui_label, muse_lang_montserrat(&lv_font_montserrat_16), 0);
+    lv_obj_set_style_text_color(s_ui_label, lv_color_hex(0xc9a68a), 0);
     lv_obj_add_event_cb(s_ui_label, ui_gone, LV_EVENT_DELETE, NULL);
     if (!s_ui_timer) s_ui_timer = lv_timer_create(ui_tick, 500, NULL);
     ui_tick(NULL);

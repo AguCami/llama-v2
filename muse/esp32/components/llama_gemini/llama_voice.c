@@ -574,7 +574,7 @@ static void talk(const muse_input_event_t *down)
         return;
     }
     if (!muse_wifi_connected()) {
-        show_error("Sin Wi-Fi: elegi una red en Ajustes", NULL);
+        show_error("Sin Wi-Fi: elige una red en Ajustes", NULL);
         wait_release();
         return;
     }
@@ -721,11 +721,11 @@ static void voice_task(void *arg)
             go_idle();
         }
         if (s_waiting && !done && now - atomic_load(&s_last_audio) > REPLY_TIMEOUT_US) {
-            show_error("Gemini: ", s_close_why[0] ? s_close_why : "no contesto");
+            show_error("Gemini: ", s_close_why[0] ? s_close_why : "no contestó");
             atomic_store(&s_stale, true);
         }
         if (s_waiting && (xEventGroupGetBits(s_ev) & EV_CLOSED) && !avail) {
-            show_error("Gemini: ", s_close_why[0] ? s_close_why : "se corto la conexion");
+            show_error("Gemini: ", s_close_why[0] ? s_close_why : "se cortó la conexión");
         }
 
         /* Lo que queda de cada cosa. */
@@ -792,7 +792,7 @@ esp_err_t llama_voice_start(void *queue)
     if (!s_ev || !s_play || !s_rx || !s_setup ||
         muse_audio_init(muse_settings_volume(), muse_settings_mic_gain()) != ESP_OK) {
         muse_state_set_mode(MUSE_MODE_ERROR);
-        muse_state_set_caption("%s", "El audio no arranco");
+        muse_state_set_caption("%s", "El audio no arrancó");
         return ESP_FAIL;
     }
     if (xTaskCreatePinnedToCoreWithCaps(voice_task, "llama_voz", 6144, NULL, 6, NULL, MUSE_AUDIO_CORE,

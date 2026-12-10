@@ -122,17 +122,17 @@ static void wheel_style(void)
 {
     for (int c = 0; c < 3; c++) {
         bool on = c == s_wcat;
-        lv_obj_set_style_bg_color(s_wtab[c], lv_color_hex(on ? 0xe8b98a : 0x2f2a3a), 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(s_wtab[c], 0), lv_color_hex(on ? 0x2a1f14 : 0xc9c0d6), 0);
+        lv_obj_set_style_bg_color(s_wtab[c], lv_color_hex(on ? 0xe8b98a : 0x3b281f), 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(s_wtab[c], 0), lv_color_hex(on ? 0x2a1f14 : 0xe9cdb4), 0);
     }
     int n = s_wcat == 2 ? WHEEL_NMODELS : s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
     for (int i = 0; i < n; i++) {
         bool on = s_wcat == 2 ? i == s_model : s_wcat ? (s_accs & LLAMA_ACCS[i].bit) != 0 : i == s_skin;
         lv_obj_t *o = s_witem[i];
         lv_obj_set_style_border_width(o, on ? 3 : 2, 0);
-        lv_obj_set_style_border_color(o, lv_color_hex(on ? 0xffffff : 0x4a4258), 0);
+        lv_obj_set_style_border_color(o, lv_color_hex(on ? 0xffffff : 0x5c4232), 0);
         if (s_wcat) {   /* accesorios y llamas: fondo oscuro, mas claro si esta puesto */
-            lv_obj_set_style_bg_color(o, lv_color_hex(on ? 0x5a4f6e : 0x241f2c), 0);
+            lv_obj_set_style_bg_color(o, lv_color_hex(on ? 0x6e4a36 : 0x2a1c15), 0);
         }
         int d = (on ? WHEEL_ITEM + 4 : WHEEL_ITEM) + (s_wcat == 2 ? 14 : 0);
         lv_obj_set_size(o, d, d);
@@ -299,7 +299,7 @@ void muse_pixel_ui_build(lv_obj_t *face)
     lv_obj_remove_style_all(s_wbtn);
     lv_obj_set_size(s_wbtn, 34, 34);
     lv_obj_set_style_radius(s_wbtn, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(s_wbtn, lv_color_hex(0x2f2a3a), 0);
+    lv_obj_set_style_bg_color(s_wbtn, lv_color_hex(0x3b281f), 0);
     lv_obj_set_style_bg_opa(s_wbtn, LV_OPA_60, 0);
     lv_obj_set_style_bg_opa(s_wbtn, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_remove_flag(s_wbtn, LV_OBJ_FLAG_SCROLLABLE);

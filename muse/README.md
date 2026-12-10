@@ -126,6 +126,13 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
 - **Personalidad:** una llamita que habla español neutro latinoamericano (tutea,
   sin modismos de ningún país), apta para chicos, con respuestas cortas para el
   parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
+- **Pantalla en español y con los colores de la llama** (parche `0008`):
+  `CONFIG_MUSE_UI_LANG_ES` traduce estados, avisos, el menú y las páginas de
+  Ajustes a español neutro; las fuentes `fonts/muse_font_es_*.c` (Montserrat
+  con á é í ó ú ü ñ ¿ ¡, hechas con `lv_font_conv`) están en el overlay.
+  `CONFIG_MUSE_UI_LLAMA_LOOK` cambia el violeta del SDK por la paleta de la
+  llama: fondo cacao, tarjetas caramelo, texto crema y títulos rosa. El
+  simulador web arranca igual (opción `MUSE_SIM_LANG_ES`).
 - **Modelo y voz:** `CONFIG_LLAMA_GEMINI_MODEL`
   (`gemini-3.1-flash-live-preview`) y `CONFIG_LLAMA_GEMINI_VOICE` (`Aoede`, voz de chica).
 - **Cómo funciona por dentro:**

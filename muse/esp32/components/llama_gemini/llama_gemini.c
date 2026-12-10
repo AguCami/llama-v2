@@ -122,7 +122,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (d->reason == WIFI_REASON_NO_AP_FOUND) {
             set_status(s_fails > 3 ? MUSE_WIFI_NOT_NEARBY : MUSE_WIFI_CONNECTING, "No encuentro la red");
         } else if (bad_pass && s_fails > 2) {
-            set_status(MUSE_WIFI_FAILED, "Clave incorrecta?");
+            set_status(MUSE_WIFI_FAILED, "¿Clave incorrecta?");
         } else {
             snprintf(why, sizeof why, "Reintentando (%d)", d->reason);
             set_status(MUSE_WIFI_CONNECTING, why);
@@ -222,7 +222,7 @@ static void op_wifi_apply(void)
         return;
     }
     if (!ssid[0]) {
-        set_status(MUSE_WIFI_NO_NETWORK, "Elegi una red en Ajustes");
+        set_status(MUSE_WIFI_NO_NETWORK, "Elige una red en Ajustes");
         return;
     }
     wifi_config_t cfg = { 0 };

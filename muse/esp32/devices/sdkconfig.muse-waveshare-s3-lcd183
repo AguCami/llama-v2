@@ -51,3 +51,8 @@ CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 # CONFIG_SPIRAM_IGNORE_NOTFOUND is not set
 # That forces Wi-Fi's TX buffers static, in internal RAM: 8, not 16.
 CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
+
+# Screen text in neutral Spanish (patch 0008).
+CONFIG_MUSE_UI_LANG_ES=y
+# The llama's colors on the settings pages (patch 0008).
+CONFIG_MUSE_UI_LLAMA_LOOK=y
