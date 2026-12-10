@@ -123,8 +123,9 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
   cambiar el look de la llama ("ponete la corona"), decir la batería, la
   fecha y la hora (por internet, zona `CONFIG_LLAMA_TZ`, Argentina por
   defecto) y cambiar el volumen.
-- **Personalidad:** una llamita cordobesa, chica joven con tonada, con respuestas
-  cortas para el parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
+- **Personalidad:** una llamita que habla español neutro latinoamericano (tutea,
+  sin modismos de ningún país), apta para chicos, con respuestas cortas para el
+  parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
 - **Modelo y voz:** `CONFIG_LLAMA_GEMINI_MODEL`
   (`gemini-3.1-flash-live-preview`) y `CONFIG_LLAMA_GEMINI_VOICE` (`Aoede`, voz de chica).
 - **Cómo funciona por dentro:**
