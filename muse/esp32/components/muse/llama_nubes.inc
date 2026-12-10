@@ -2,8 +2,9 @@
  * El menu de nubes de la llama (CONFIG_MUSE_UI_LLAMA_LOOK): la pagina de
  * Ajustes empieza con la cabeza de la llama en el medio y seis nubes de lana
  * alrededor (Volumen, Luz, Wi-Fi, Bateria, Disfraz, Dormir). Al apretar una
- * nube la llama la mira. Tocar a la llama muestra la lista completa de
- * siempre; tocar el titulo de la lista vuelve a las nubes.
+ * nube la llama la mira; tocarla a ella la hace saltar. "Mas" (arriba a la
+ * derecha) muestra la lista completa de siempre; tocar el titulo de la
+ * lista vuelve a las nubes.
  *
  * Se incluye desde muse_settings_ui.c (parche 0009), al final de
  * build_home(): usa sus paginas (SOUND, SLEEP, WIFI, BATTERY) y open_page().
@@ -19,7 +20,7 @@ extern void llama_avatar_open_wheel(void) __attribute__((weak));
 #endif
 
 #define NUBE_CX 120
-#define NUBE_CY 140
+#define NUBE_CY 148   /* el medio del anillo de nubes */
 #define HEAD_W 96
 #define HEAD_H 84
 
@@ -258,8 +259,8 @@ static void go_dormir(void)
 static const nube_t NUBES[] = {
     { "Volumen", ICON_VOLUMEN, 78, 70, go_volumen },
     { "Luz", ICON_LUZ, 162, 70, go_luz },
-    { "Wi-Fi", ICON_WIFI, 39, 146, go_wifi },
-    { "Batería", ICON_BATERIA, 201, 146, go_bateria },
+    { "Wi-Fi", ICON_WIFI, 39, 148, go_wifi },
+    { "Batería", ICON_BATERIA, 201, 148, go_bateria },
     { "Disfraz", ICON_DISFRAZ, 78, 226, go_disfraz },
     { "Dormir", ICON_DORMIR, 162, 226, go_dormir },
 };
@@ -289,10 +290,27 @@ static void nubes_show(bool on)
     }
 }
 
-static void on_llama_tap(lv_event_t *e)
+static void on_more(lv_event_t *e)
 {
     (void)e;
     nubes_show(false);   /* la lista de siempre */
+}
+
+static void hop_anim(void *obj, int32_t v)
+{
+    lv_obj_set_style_translate_y(obj, -(v * (100 - v)) / 300, 0);   /* sube y baja */
+}
+
+static void on_llama_tap(lv_event_t *e)
+{
+    (void)e;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_head);
+    lv_anim_set_exec_cb(&a, hop_anim);
+    lv_anim_set_values(&a, 0, 100);
+    lv_anim_set_duration(&a, 420);
+    lv_anim_start(&a);
 }
 
 static void on_list_title(lv_event_t *e)
@@ -365,7 +383,7 @@ static void nubes_build(lv_obj_t *home)
     /* el caminito de puntos que une las nubes */
     for (int i = 0; i < 30; i++) {
         float a = (float)i * 6.2831853f / 30;
-        int x = NUBE_CX + (int)(84 * cosf(a)), y = NUBE_CY + 6 + (int)(80 * sinf(a));
+        int x = NUBE_CX + (int)(84 * cosf(a)), y = NUBE_CY + (int)(80 * sinf(a));
         lv_obj_t *d = lv_obj_create(p);
         lv_obj_remove_style_all(d);
         lv_obj_set_pos(d, x - 1, y - 1);
@@ -385,19 +403,33 @@ static void nubes_build(lv_obj_t *home)
     /* la llama: tocarla muestra todos los ajustes */
     s_head = lv_obj_create(p);
     lv_obj_remove_style_all(s_head);
-    lv_obj_set_size(s_head, HEAD_W, HEAD_H + 20);
-    lv_obj_set_pos(s_head, NUBE_CX - HEAD_W / 2, NUBE_CY - HEAD_H / 2 - 6);
+    lv_obj_set_size(s_head, HEAD_W, HEAD_H);
+    lv_obj_set_pos(s_head, NUBE_CX - HEAD_W / 2, NUBE_CY - HEAD_H / 2);
     lv_obj_add_flag(s_head, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(s_head, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_head, on_llama_tap, LV_EVENT_CLICKED, NULL);
     s_head_canvas = lv_canvas_create(s_head);
     lv_obj_remove_flag(s_head_canvas, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(s_head_canvas, LV_ALIGN_TOP_MID, 0, 0);
-    lv_obj_t *more = lv_label_create(s_head);
-    lv_label_set_text(more, "todo " LV_SYMBOL_RIGHT);
-    lv_obj_set_style_text_font(more, muse_lang_montserrat(&lv_font_montserrat_14), 0);
-    lv_obj_set_style_text_color(more, lv_color_hex(0xffd9a8), 0);
-    lv_obj_align(more, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_center(s_head_canvas);
+
+    /* "Mas": la lista con todos los ajustes (Hablar, Bluetooth, Acerca de...) */
+    lv_obj_t *more = lv_obj_create(p);
+    lv_obj_remove_style_all(more);
+    lv_obj_set_size(more, LV_SIZE_CONTENT, 22);
+    lv_obj_set_style_pad_hor(more, 9, 0);
+    lv_obj_set_style_radius(more, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(more, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(more, lv_color_hex(0x5e3f2f), 0);
+    lv_obj_set_style_bg_color(more, lv_color_hex(0xff9ec4), LV_STATE_PRESSED);
+    lv_obj_add_flag(more, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(more, 8);
+    lv_obj_align(more, LV_ALIGN_TOP_RIGHT, -6, 6);
+    lv_obj_add_event_cb(more, on_more, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *ml = lv_label_create(more);
+    lv_label_set_text(ml, "Más " LV_SYMBOL_RIGHT);
+    lv_obj_set_style_text_font(ml, muse_lang_montserrat(&lv_font_montserrat_14), 0);
+    lv_obj_set_style_text_color(ml, lv_color_hex(0xfff4e6), 0);
+    lv_obj_center(ml);
     nubes_head_refresh();
 
     for (size_t i = 0; i < sizeof(NUBES) / sizeof(NUBES[0]); i++) {
