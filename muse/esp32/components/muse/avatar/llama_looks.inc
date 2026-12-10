@@ -163,7 +163,7 @@ static const struct {
     { 6, "una aureola brillante" },
 };
 
-/* ---- looks: lo que recorre el triple toque --------------------------------
+/* ---- looks ----------------------------------------------------------------
  * Pelaje (indice en LLAMA_SKINS) y accesorios (suma de ACC_*). */
 typedef struct {
     uint8_t skin;

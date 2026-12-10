@@ -52,8 +52,8 @@ avatares propios y que git ignora allá; acá sí se guarda).
   - Accesorios: gorro de fiesta, corona, moño, flor, anteojos de sol y
     bufanda. Se pueden combinar.
   - Un look es un pelaje más sus accesorios.
-  - **Tres toques seguidos sobre la llama** pasan al look siguiente, que
-    queda guardado en NVS.
+  - El look se elige en la rueda de personalización o por voz, y queda
+    guardado en NVS. Tocar la llama ya no lo cambia.
   - Para sumar un diseño: los accesorios son dibujos de pixel art escritos
     como texto (una letra por color) y los pelajes son un color de lana.
 - **Estilos de dibujo.** `LLAMA_STYLE` vale 2 (píxeles con borde, el de

@@ -19,8 +19,8 @@
  *   apagada: duerme, cabeza gacha y orejas caidas;
  *   al tocarla: salta con ojos felices y corazones.
  *
- * Pelajes y accesorios intercambiables (llama_looks.inc): un triple toque
- * sobre la llama pasa al look siguiente y queda guardado. En el simulador
+ * Pelajes y accesorios intercambiables (llama_looks.inc): se eligen en la
+ * rueda de personalizacion o por voz y quedan guardados. En el simulador
  * tambien con LLAMA_LOOK=n, o LLAMA_SKIN=n y LLAMA_ACC=mascara.
  *
  * Tres estilos de pantalla, con LLAMA_STYLE (en el simulador tambien con la
@@ -1259,32 +1259,6 @@ size_t llama_avatar_describe_looks(char *out, size_t cap)
     return o < cap ? o : cap - 1;
 }
 
-/* Tres toques seguidos (cada uno sube muse_state_happy_seq) cambian el look. */
-static bool check_triple_tap(float t)
-{
-    static uint32_t last_seq;
-    static bool seq_init;
-    static float taps[3] = { -10, -10, -10 };
-    uint32_t seq = muse_state_happy_seq();
-    if (!seq_init) {
-        last_seq = seq;
-        seq_init = true;
-        return false;
-    }
-    if (seq == last_seq) {
-        return false;
-    }
-    last_seq = seq;
-    taps[0] = taps[1];
-    taps[1] = taps[2];
-    taps[2] = t;
-    if (taps[2] - taps[0] < 1.5f) {
-        taps[0] = taps[1] = taps[2] = -10;
-        return true;
-    }
-    return false;
-}
-
 /* ---- la rueda de personalizacion ------------------------------------------ */
 
 #include "llama_wheel.inc"
@@ -1301,7 +1275,7 @@ void muse_pixel_render(const muse_pose_t *mp)
         load_look();
     }
     int req = atomic_exchange(&s_look_req, LOOK_NONE);
-    if (check_triple_tap(t) || req != LOOK_NONE) {
+    if (req != LOOK_NONE) {
         apply_look(req >= 0 ? req : s_look + 1);
         save_look();
         s_look_t = t;
