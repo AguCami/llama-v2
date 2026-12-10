@@ -5,9 +5,8 @@
  * levantamos"; Gemini llama a horario_de_dormir):
  * - A la hora de dormir la llama bosteza un buenas noches y se duerme
  *   (pantalla apagada).
- * - Hasta la hora de despertar no conversa: si la tocan, dice "Shh..." en
- *   pantalla y vuelve a dormirse. Los mensajes de la familia esperan a la
- *   maniana; las alarmas y temporizadores si suenan.
+ * - Si la tocan de noche, se despierta y conversa igual. Los mensajes
+ *   esperan a la maniana; las alarmas y temporizadores si suenan.
  * - A la hora de despertar prende la pantalla y saluda con el dia, los
  *   recordatorios y el clima.
  *

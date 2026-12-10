@@ -68,7 +68,7 @@ bool llama_timer_caption(char *out, size_t cap);
 void llama_noche_start(void);
 bool llama_noche_console(const char *line);
 struct cJSON *llama_noche_tool(const char *name, const struct cJSON *args);
-/* Es hora de dormir: la llama no conversa. */
+/* Es hora de dormir (los mensajes esperan a la maniana). */
 bool llama_noche_ahora(void);
 size_t llama_noche_prompt(char *out, size_t cap);
 

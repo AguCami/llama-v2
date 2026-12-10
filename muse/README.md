@@ -123,9 +123,9 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
   cambiar el look de la llama ("ponete la corona"), decir la batería, la
   fecha y la hora (por internet, zona `CONFIG_LLAMA_TZ`, Argentina por
   defecto) y cambiar el volumen.
-- **Personalidad:** una llamita que habla español neutro latinoamericano (tutea,
-  sin modismos de ningún país), apta para chicos, con respuestas cortas para el
-  parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
+- **Personalidad:** una llamita compañera de charla para un adulto, que habla
+  de vos (rioplatense), con humor y de igual a igual; respuestas cortas para
+  el parlante, salvo que la charla dé para más. Está en `INSTRUCTIONS`, en `llama_voice.c`.
 - **Recordatorios y alarmas por voz** (`llama_recordatorios.c`): "avísame en
   10 minutos que saque la torta", "despiértame todos los días a las 7". Gemini
   usa `poner_recordatorio`, `ver_recordatorios` y `borrar_recordatorio`; se
@@ -151,8 +151,8 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
   dientes": cuenta regresiva abajo, frases de ánimo y saltitos; al terminar,
   campanita y festejo. Consola: `>timer=segundos,motivo`, `>timer?`.
 - **Buenos días y buenas noches** (`llama_noche.c`): con `horario_de_dormir`
-  a la hora de dormir dice buenas noches y apaga la pantalla; hasta la hora
-  de despertar no conversa ("Shh..."). A la mañana saluda con el día, los
+  a la hora de dormir dice buenas noches y apaga la pantalla (si la tocás,
+  conversa igual). A la mañana saluda con el día, los
   recordatorios y el clima. Consola: `>noche?`, `>noche=21:00-07:30`,
   `>noche=no`, `>noche.test=dormir|despertar`.
 - **Juegos y aprender**: adivinanzas, trivia, sonidos de animales, palabras
