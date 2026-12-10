@@ -1,0 +1,43 @@
+--- a/esp32/components/muse/muse_settings_ui.c
++++ b/esp32/components/muse/muse_settings_ui.c
+@@ -3555,6 +3555,11 @@
+ }
+ #endif
+ 
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++/* The llama's cloud menu over the list (llama_nubes.inc, from the app). */
++#include "llama_nubes.inc"
++#endif
++
+ /* The rows in this order, each left out when the board lacks it:
+  * Live call, Sound, Display, Talk, Battery, Bluetooth, Wi-Fi, Muse, About,
+  * Power off, Developer. Sound is left out with no speaker and no mic
+@@ -3629,10 +3634,18 @@
+     s_home_dev = dev;
+     lv_obj_set_flag(dev, LV_OBJ_FLAG_HIDDEN, !muse_settings_developer());
+     s_about = note(list, "");
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++    nubes_build(s_home);
++#endif
+ }
+ 
+ static void tick_home(void)
+ {
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++    if (s_nubes && !lv_obj_has_flag(s_nubes, LV_OBJ_FLAG_HIDDEN)) {
++        nubes_head_refresh();   /* she blinks along */
++    }
++#endif
+ #if CONFIG_MUSE_UI_THEME
+     set_text(s_home_appearance,appearance_name());
+ #endif
+@@ -3949,6 +3962,9 @@
+     if (s_home && s_current != s_home) {
+         show(s_home);
+     }
++#if CONFIG_MUSE_UI_LLAMA_LOOK
++    nubes_show(true);
++#endif
+ }
+ 
+ /* Bench (the console's tap=set.*), on the Sound page: "speaker" (its

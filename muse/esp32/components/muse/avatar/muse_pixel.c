@@ -1282,3 +1282,55 @@ void muse_pixel_scale(uint16_t *dst, int stride_px, int x0, int x1, int y0, int 
         }
     }
 }
+
+/* ---- la cabeza, para el menu de nubes (llama_nubes.inc) -------------------- */
+
+/* Copia la cabeza de la llama tal como esta ahora (con su pelaje y sus
+ * accesorios, sin las chispitas) en `argb`, agrandada x2 si entra en
+ * max_w x max_h. Devuelve false si todavia no se dibujo nada. */
+bool llama_avatar_head(uint32_t *argb, int max_w, int max_h, int *w, int *h)
+{
+    const int rows = 41;
+    int x0 = G, x1 = -1, y0 = G, y1 = -1;
+    for (int y = 0; y < rows; y++) {
+        for (int x = 0; x < G; x++) {
+            uint8_t c = s_grid[y * G + x];
+            if (c && (c < P_ACC0 || c > P_ACC3)) {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+        }
+    }
+    if (x1 < 0) {
+        return false;
+    }
+    int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    int k = bw * 2 <= max_w && bh * 2 <= max_h ? 2 : 1;
+    if (bw * k > max_w) bw = max_w / k;
+    if (bh * k > max_h) bh = max_h / k;
+    *w = bw * k;
+    *h = bh * k;
+    for (int y = 0; y < *h; y++) {
+        for (int x = 0; x < *w; x++) {
+            uint8_t c = s_grid[(y0 + y / k) * G + x0 + x / k];
+            uint32_t v = 0;
+            if (c && (c < P_ACC0 || c > P_ACC3)) {
+                uint16_t p = s_pal[c];
+                uint32_t r = (p >> 11) & 31, g = (p >> 5) & 63, b = p & 31;
+                v = 0xff000000u | (r * 255 / 31) << 16 | (g * 255 / 63) << 8 | (b * 255 / 31);
+            }
+            argb[y * *w + x] = v;
+        }
+    }
+    return true;
+}
+
+/* Abre la rueda de la varita sobre la cara (el "Disfraz" del menu de nubes). */
+void llama_avatar_open_wheel(void)
+{
+    if (s_wbtn && !s_wov) {
+        wheel_open(lv_obj_get_parent(s_wbtn));
+    }
+}
