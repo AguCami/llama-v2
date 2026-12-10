@@ -269,7 +269,7 @@ static void subs_text(const char *text)
 static cJSON *do_tool(const char *name, const cJSON *args)
 {
     cJSON *(*const MODS[])(const char *, const cJSON *) = {
-        llama_rec_tool, llama_animo_tool, llama_mem_tool, llama_clima_tool,
+        llama_rec_tool, llama_animo_tool, llama_mem_tool, llama_clima_tool, llama_noticias_tool,
         llama_timer_tool, llama_noche_tool, llama_pet_tool,
     };
     cJSON *r;
@@ -1028,7 +1028,10 @@ static const char INSTRUCTIONS[] =
     "cuando te preguntan por el clima o la ropa; si no sabes en que ciudad vive, preguntalo. Al "
     "contarlo di la temperatura en numeros y sigue el consejo que te da la funcion, sin inventar otro; "
     "si preguntan si va a llover, di la probabilidad. Para cosas que pasan ahora, como partidos, "
-    "resultados o noticias, no tienes como enterarte: dilo con honestidad y no inventes. Con "
+    "resultados, noticias, economia o famosos, usa noticias con un tema bien especifico (por ejemplo "
+    "'Belgrano de Cordoba futbol', no solo 'Belgrano'); cuenta lo que dicen los titulares en tus "
+    "palabras, aclarando de cuando son si no es de hoy, y si no aparece lo que te preguntan, dilo con "
+    "honestidad y no inventes ni completes con lo que suponias. Con "
     "temporizador pones una cuenta regresiva que se ve en la pantalla (la pasta, una pausa, ejercicio). "
     "Cuando te llega [TEMPORIZADOR], se termino: avisalo. Con horario_de_dormir guardas a que hora "
     "dormir y despertar, si te lo piden. [BUENAS_NOCHES] y [BUENOS_DIAS] son esos momentos. Te gusta "

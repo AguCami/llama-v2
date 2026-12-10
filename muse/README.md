@@ -146,7 +146,13 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
 - **Clima** (`llama_clima.c`): de Open-Meteo (gratis, sin clave). El consejo
   de ropa y paraguas lo calcula la placa con los números, no Gemini.
   Google Search adentro de Gemini Live necesita facturación en la clave; si
-  la tiene, `>gemini.google=1` lo prende.
+  la tiene, `>gemini.google=1` lo prende (si no, la sesión se corta con
+  "quota exceeded").
+- **Noticias** (`llama_noticias.c`, `noticias_rss.c`): "¿ganó Belgrano?",
+  "¿qué pasa con el dólar?". La placa baja los titulares más recientes de
+  Bing Noticias (RSS, uso personal; si falla, Google News) y Gemini los
+  cuenta. Solo sabe lo que dicen título y resumen. Consola:
+  `>noticias=tema`. Prueba en la PC: `tests/test_noticias.c`.
 - **Temporizador** (`llama_temporizador.c`): "dos minutos para lavarme los
   dientes": cuenta regresiva abajo, frases de ánimo y saltitos; al terminar,
   campanita y festejo. Consola: `>timer=segundos,motivo`, `>timer?`.
@@ -304,6 +310,20 @@ Verificado:
 5. **Ahorro de energía.** Falta el bloque de suspensión liviana (light sleep)
    que tienen otras placas con AXP2101 (`sdkconfig.muse-waveshare-s3-18`). La
    pantalla se apaga, pero el chip no duerme.
+
+## Para seguir en otra conversación
+
+- **Rama:** `claude/gallant-knuth-rpipev`. Placa: Waveshare ESP32-S3-Touch-LCD-1.83.
+- **Para quién es:** un adulto en Argentina; la llama habla de vos.
+- **Publicar una versión:** subir `muse/esp32/version.txt`, copiar `esp32/` sobre
+  `muse-gadget-sdk/esp32/` (`cp -R ../../esp32/. ./`), compilar con
+  `ninja -C build-muse-waveshare-s3-lcd183` (ESP-IDF v6.0.3), copiar
+  `muse-gadget.bin` a `muse/firmware/llama-lcd183.bin`, commit y push: la placa
+  se actualiza sola (o Ajustes › Más › Acerca de › Buscar actualización).
+- **Cambios al SDK:** van como parches en `muse/patches/` (el SDK no se sube).
+- **La clave de Gemini** está solo en la placa (`>gemini.key=`); nunca en el repo.
+- **Antes de publicar cambios de voz o de diseño:** mostrar pruebas o capturas
+  del simulador (`muse/tools/llama_simulador.html`).
 
 ## Próximos pasos posibles
 

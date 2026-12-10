@@ -89,7 +89,7 @@ static void test_setup(const char *dump)
     cJSON *aad = cJSON_GetObjectItem(cJSON_GetObjectItem(setup, "realtimeInputConfig"), "automaticActivityDetection");
     CHECK(cJSON_IsTrue(cJSON_GetObjectItem(aad, "disabled")));
     cJSON *decls = cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(setup, "tools"), 0), "functionDeclarations");
-    CHECK(cJSON_GetArraySize(decls) == 19);
+    CHECK(cJSON_GetArraySize(decls) == 20);
     CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(setup, "tools")) == 1);   /* sin Google */
     CHECK(strstr(cJSON_GetObjectItem(cJSON_GetArrayItem(decls, 0), "description")->valuestring, "0: caramelo"));
     CHECK(cJSON_GetObjectItem(setup, "outputAudioTranscription") != NULL);

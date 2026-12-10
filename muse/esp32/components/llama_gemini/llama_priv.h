@@ -57,6 +57,10 @@ size_t llama_mem_prompt(char *out, size_t cap);
 /* El clima (llama_clima.c). */
 struct cJSON *llama_clima_tool(const char *name, const struct cJSON *args);
 
+/* Noticias de actualidad (llama_noticias.c). */
+struct cJSON *llama_noticias_tool(const char *name, const struct cJSON *args);
+bool llama_noticias_console(const char *line);
+
 /* Temporizador (llama_temporizador.c). */
 void llama_timer_start(void);
 bool llama_timer_console(const char *line);

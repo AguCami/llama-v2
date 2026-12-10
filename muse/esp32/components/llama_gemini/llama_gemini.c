@@ -343,6 +343,7 @@ static bool console_line(const char *line)
     if (llama_noche_console(line)) return true;
     if (llama_pet_console(line)) return true;
     if (llama_msg_console(line)) return true;
+    if (llama_noticias_console(line)) return true;
     return llama_voice_console(line);
 }
 

@@ -211,6 +211,12 @@ char *gp_setup_json(const gp_setup_t *s)
     f = fn(decls, "clima", "El clima de ahora, de hoy y de manana en un lugar (temperatura, cielo y lluvia).");
     prop(params(f), "lugar", "STRING",
          "Ciudad y pais, por ejemplo 'Cordoba, Argentina'. Si se omite, el ultimo lugar que se pidio.");
+    f = fn(decls, "noticias",
+           "Busca las noticias mas recientes de un tema (resultados de partidos, actualidad, economia, "
+           "espectaculos): titulares con su resumen, fuente y hace cuanto salieron.");
+    prop(params(f), "tema", "STRING",
+         "Que buscar, con palabras que identifiquen bien el tema, por ejemplo 'Belgrano de Cordoba futbol' "
+         "o 'dolar blue'. Vacio: lo principal de Argentina.");
     f = fn(decls, "temporizador",
            "Pone una cuenta regresiva que se ve en la pantalla; al terminar suena y la llama avisa. Solo uno a "
            "la vez: uno nuevo reemplaza al anterior.");
