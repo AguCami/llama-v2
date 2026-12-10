@@ -141,10 +141,13 @@ static const uint32_t LLAMA_ACC_RGB[] = {
 #define ACC_PERLAS (1ull << 57)
 #define ACC_HAWAIANO (1ull << 58)
 enum { FRAME_CABEZA, FRAME_CARA, FRAME_CUELLO };
+/* De cada lugar se usa uno solo a la vez: elegir otro saca el que estaba. */
+enum { LUGAR_CABEZA, LUGAR_OREJA_I, LUGAR_OREJA_D, LUGAR_CUELLO, LUGAR_CARA, LUGAR_COUNT };
 
 typedef struct {
     const char *name;
     uint64_t bit;
+    uint8_t lugar;
     uint8_t frame;
     int8_t x, y;        /* llama clasica */
     int8_t nx, ny;      /* llama nueva */
@@ -155,7 +158,7 @@ typedef struct {
 
 static const llama_acc_t LLAMA_ACCS[] = {
     /* Gorro de fiesta, arriba de la cabeza. */
-    { "gorro de fiesta", ACC_GORRO, FRAME_CABEZA, 26, -5, 26, 0, 13, 15,
+    { "gorro de fiesta", ACC_GORRO, LUGAR_CABEZA, FRAME_CABEZA, 26, -5, 26, 0, 13, 15,
       "......k......"
       ".....kwk....."
       "....kwwwk...."
@@ -172,7 +175,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kDaaaaaaaak."
       "..kkkkkkkkk..", 0 },
     /* Corona, arriba de la cabeza. */
-    { "corona", ACC_CORONA, FRAME_CABEZA, 25, 0, 25, 5, 15, 10,
+    { "corona", ACC_CORONA, LUGAR_CABEZA, FRAME_CABEZA, 25, 0, 25, 5, 15, 10,
       ".......k......."
       "......kyk......"
       "...kkkkykkkk..."
@@ -184,7 +187,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kyyLoyyyoyyyk."
       "..kkkkkkkkkkk..", 0 },
     /* Lazo, en la oreja derecha. */
-    { "lazo", ACC_MONO, FRAME_CABEZA, 38, 6, 40, 14, 11, 8,
+    { "lazo", ACC_MONO, LUGAR_OREJA_D, FRAME_CABEZA, 38, 6, 40, 14, 11, 8,
       "..k.....k.."
       ".kwkkkkkpk."
       "kppppppppak"
@@ -194,7 +197,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kpkk.kkpk."
       "..k.....k..", 0 },
     /* Flor, en la oreja izquierda. */
-    { "flor", ACC_FLOR, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
+    { "flor", ACC_FLOR, LUGAR_OREJA_I, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
       "....k...."
       "...kqk..."
       ".kkqqqkk."
@@ -205,16 +208,16 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kqkkqqk."
       "..k..kk..", 0 },
     /* Anteojos, sobre los ojos. */
-    { "anteojos", ACC_ANTEOJOS, FRAME_CARA, 21, 18, 21, 18, 23, 5,
+    { "anteojos", ACC_ANTEOJOS, LUGAR_CARA, FRAME_CARA, 21, 18, 21, 18, 23, 5,
       "..kkkkkkk.....kkkkkkk.."
       "kkkdsdddkkkkkkkdsdddkkk"
       "..ksddddk.....ksddddk.."
       "..kdddddk.....kdddddk.."
       "...kkkkk.......kkkkk...", 0 },
     /* Bufanda: dibujada por codigo. */
-    { "bufanda", ACC_BUFANDA, FRAME_CABEZA, 0, 0, 0, 0, 0, 0, NULL, 0 },
+    { "bufanda", ACC_BUFANDA, LUGAR_CUELLO, FRAME_CABEZA, 0, 0, 0, 0, 0, 0, NULL, 0 },
     /* Estrella, hebilla arriba a la derecha. */
-    { "estrella", ACC_ESTRELLA, FRAME_CABEZA, 35, 4, 37, 7, 7, 7,
+    { "estrella", ACC_ESTRELLA, LUGAR_OREJA_D, FRAME_CABEZA, 35, 4, 37, 7, 7, 7,
       "...k..."
       "..kyk.."
       "kkkyykk"
@@ -223,7 +226,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kyykyyk"
       "kk...kk", 2 },
     /* Corazon, en la oreja izquierda. */
-    { "corazon", ACC_CORAZON, FRAME_CABEZA, 15, 6, 13, 14, 10, 9,
+    { "corazon", ACC_CORAZON, LUGAR_OREJA_I, FRAME_CABEZA, 15, 6, 13, 14, 10, 9,
       "...k..kk.."
       "..kakkaak."
       ".kwwaapaak"
@@ -234,12 +237,12 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "...kqqk..."
       "....kk....", 4 },
     /* Aureola, flota arriba de la cabeza. */
-    { "aureola", ACC_AUREOLA, FRAME_CABEZA, 26, 1, 26, 8, 13, 3,
+    { "aureola", ACC_AUREOLA, LUGAR_CABEZA, FRAME_CABEZA, 26, 1, 26, 8, 13, 3,
       "..yyyyyyyyy.."
       "yyw.......wyy"
       "..yyyyyyyyy..", 6 },
     /* Galera, arriba de la cabeza. */
-    { "galera", ACC_GALERA, FRAME_CABEZA, 25, -4, 25, 1, 15, 14,
+    { "galera", ACC_GALERA, LUGAR_CABEZA, FRAME_CABEZA, 25, -4, 25, 1, 15, 14,
       "....kkkkk......"
       "...kFFkkkkk...."
       "..kFkkkkkkkk..."
@@ -253,9 +256,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kkkhhhhhhhhkkk."
       "kkkkkkkkkkkkkk."
       ".kkkkkkkkkkkk.."
-      "....kkkkkk.....", 0 },
+      "....kkkkkk.....", 2 },
     /* Sombrero vaquero, arriba de la cabeza. */
-    { "sombrero vaquero", ACC_VAQUERO, FRAME_CABEZA, 22, 0, 22, 5, 21, 10,
+    { "sombrero vaquero", ACC_VAQUERO, LUGAR_CABEZA, FRAME_CABEZA, 22, 0, 22, 5, 21, 10,
       "......kkk...kkk......"
       ".....keookkkeeek....."
       "....keoeeeeeeeeek...."
@@ -265,9 +268,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "keoeevvvvuuuvvvveeeek"
       ".keeeeeeeeeeeeeeeoek."
       "..kkeeeeeeeooooookk.."
-      "....kkkkkkkkkkkkk....", 0 },
+      "....kkkkkkkkkkkkk....", 6 },
     /* Gorro de lana, arriba de la cabeza. */
-    { "gorro de lana", ACC_GORRO_LANA, FRAME_CABEZA, 25, -3, 25, 2, 15, 13,
+    { "gorro de lana", ACC_GORRO_LANA, LUGAR_CABEZA, FRAME_CABEZA, 25, -3, 25, 2, 15, 13,
       "......kkk......"
       ".....kPwwk....."
       "....kPwwwPk...."
@@ -280,9 +283,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kvwvvwvwvwvvk."
       "kwvwwvwvwvvwvwk"
       "kwvwwvwvwvvwvwk"
-      ".kkkkkkkkkkkkk.", 0 },
+      ".kkkkkkkkkkkkk.", 3 },
     /* Gorro de chef, arriba de la cabeza. */
-    { "gorro de chef", ACC_CHEF, FRAME_CABEZA, 25, -4, 25, 1, 15, 14,
+    { "gorro de chef", ACC_CHEF, LUGAR_CABEZA, FRAME_CABEZA, 25, -4, 25, 1, 15, 14,
       "......kkk......"
       "....kkwwwk....."
       "...kwswwwwk...."
@@ -296,9 +299,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "...kwswswwk...."
       "...kwswswwwk..."
       "...kwswswwk...."
-      "....kkkkkk.....", 0 },
+      "....kkkkkk.....", 7 },
     /* Sombrero de bruja, arriba de la cabeza. */
-    { "sombrero de bruja", ACC_BRUJA, FRAME_CABEZA, 23, -5, 23, 0, 19, 15,
+    { "sombrero de bruja", ACC_BRUJA, LUGAR_CABEZA, FRAME_CABEZA, 23, -5, 23, 0, 19, 15,
       "..................."
       "..........kkkkk...."
       "........kkDDDDDk..."
@@ -313,9 +316,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kDDDDDuyyyyDDDDDk."
       "kDDDDDDDDDDDDDDDDDk"
       ".kDDDDDDDDDDDDDDDk."
-      "..kkkkkkkkkkkkkkk..", 0 },
+      "..kkkkkkkkkkkkkkk..", 10 },
     /* Gorro navideno, arriba de la cabeza. */
-    { "gorro navideno", ACC_NAVIDAD, FRAME_CABEZA, 25, -4, 25, 1, 15, 14,
+    { "gorro navideno", ACC_NAVIDAD, LUGAR_CABEZA, FRAME_CABEZA, 25, -4, 25, 1, 15, 14,
       ".......kkkk...."
       ".....kkhhhhk..."
       "....khRhhhhk..."
@@ -329,9 +332,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kwwwwwwwwwwk..."
       "kswswwwwwwsk..."
       ".kssssssssk...."
-      "..kkkkkkkk.....", 0 },
+      "..kkkkkkkk.....", 11 },
     /* Boina, arriba de la cabeza. */
-    { "boina", ACC_BOINA, FRAME_CABEZA, 25, 3, 25, 8, 15, 7,
+    { "boina", ACC_BOINA, LUGAR_CABEZA, FRAME_CABEZA, 25, 3, 25, 8, 15, 7,
       "..............."
       ".....kkkkkk...."
       "...kkhhhhhhkk.."
@@ -340,7 +343,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kkzzzzzzk...."
       "....kkkkkk.....", 0 },
     /* Gorra, arriba de la cabeza. */
-    { "gorra", ACC_GORRA, FRAME_CABEZA, 25, 0, 25, 5, 15, 10,
+    { "gorra", ACC_GORRA, LUGAR_CABEZA, FRAME_CABEZA, 25, 0, 25, 5, 15, 10,
       ".......k......."
       "...kkkkskkkk..."
       "..kfffffffffk.."
@@ -352,7 +355,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".ksskkkkkkkssk."
       "..kk.......kk..", 0 },
     /* Casco vikingo, arriba de la cabeza. */
-    { "casco vikingo", ACC_VIKINGO, FRAME_CABEZA, 22, -3, 22, 2, 21, 13,
+    { "casco vikingo", ACC_VIKINGO, LUGAR_CABEZA, FRAME_CABEZA, 22, -3, 22, 2, 21, 13,
       "..................k.."
       "..k..............kwk."
       ".kwk.....kkk.....kwk."
@@ -365,9 +368,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kPPFFFFxwwPxFFFFPPk."
       ".kPPPwPPPPwPPPPwPPPk."
       "..kkwwPPPPkPPPPwPkk.."
-      "....kkkkkk.kkkkkk....", 0 },
+      "....kkkkkk.kkkkkk....", 14 },
     /* Sombrero de paja, arriba de la cabeza. */
-    { "sombrero de paja", ACC_PAJA, FRAME_CABEZA, 22, 2, 22, 7, 21, 8,
+    { "sombrero de paja", ACC_PAJA, LUGAR_CABEZA, FRAME_CABEZA, 22, 2, 22, 7, 21, 8,
       ".......kkkkkk........"
       "......kyyyyyyk......."
       ".....kyyyyyyyyk......"
@@ -375,9 +378,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kyynnnnnnrnnnnyyk.."
       "..kyyyyyyyyxnxnnyyk.."
       "...kkyyyyyyyyyykkk..."
-      ".....kkkkkkkkkk......", 0 },
+      ".....kkkkkkkkkk......", 4 },
     /* Birrete, arriba de la cabeza. */
-    { "birrete", ACC_BIRRETE, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
+    { "birrete", ACC_BIRRETE, LUGAR_CABEZA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
       "........kkk........"
       ".....kkkxddkkk....."
       "..kkkddddddddkkkk.."
@@ -388,9 +391,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "...kdddddddddkuuk.."
       "....kdddddddxkuuxk."
       ".....kkkkkkkkkuuxk."
-      "..............kkk..", 0 },
+      "..............kkk..", 12 },
     /* Sombrero pirata, arriba de la cabeza. */
-    { "sombrero pirata", ACC_PIRATA, FRAME_CABEZA, 22, -1, 22, 4, 21, 11,
+    { "sombrero pirata", ACC_PIRATA, LUGAR_CABEZA, FRAME_CABEZA, 22, -1, 22, 4, 21, 11,
       "........kkkkk........"
       "......kkyyyyykk......"
       ".....kyykwwwkyyk....."
@@ -401,9 +404,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kkkhhhhhhhhhhhkkk.."
       ".....kkkkkkkkhhhk...."
       ".............kkkhk..."
-      "................k....", 0 },
+      "................k....", 15 },
     /* Tiara, arriba de la cabeza. */
-    { "tiara", ACC_TIARA, FRAME_CABEZA, 26, 1, 26, 6, 13, 9,
+    { "tiara", ACC_TIARA, LUGAR_CABEZA, FRAME_CABEZA, 26, 1, 26, 6, 13, 9,
       "......k......"
       ".....kwk....."
       "...kkwpwkkk.."
@@ -412,9 +415,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kPwswPPPwswPk"
       "kPkkkkkkkkkPk"
       ".kwk.....kPk."
-      "..k.......k..", 0 },
+      "..k.......k..", 13 },
     /* Cuerno de unicornio, arriba de la cabeza. */
-    { "cuerno de unicornio", ACC_UNICORNIO, FRAME_CABEZA, 29, -3, 29, 2, 7, 13,
+    { "cuerno de unicornio", ACC_UNICORNIO, LUGAR_CABEZA, FRAME_CABEZA, 29, -3, 29, 2, 7, 13,
       "...k..."
       "..kpk.."
       "..kpk.."
@@ -427,18 +430,18 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kttbbk."
       "kbbbppk"
       ".kpppk."
-      "..kkk..", 0 },
+      "..kkk..", 20 },
     /* Cuernitos, arriba de la cabeza. */
-    { "cuernitos", ACC_CUERNITOS, FRAME_CABEZA, 23, 3, 23, 8, 19, 7,
+    { "cuernitos", ACC_CUERNITOS, LUGAR_CABEZA, FRAME_CABEZA, 23, 3, 23, 8, 19, 7,
       "...kk........kk...."
       "..kxRk......kRxk..."
       ".knRnk......kxwrk.."
       "kxnhhCkk...kChhnzk."
       "kxzhhhhxk.khhhhzzk."
       ".kCzzzzk..kzzzzzk.."
-      "..kkkkk....kkkkk...", 0 },
+      "..kkkkk....kkkkk...", 16 },
     /* Orejas de gato, arriba de la cabeza. */
-    { "orejas de gato", ACC_GATO, FRAME_CABEZA, 22, 2, 22, 7, 21, 8,
+    { "orejas de gato", ACC_GATO, LUGAR_CABEZA, FRAME_CABEZA, 22, 2, 22, 7, 21, 8,
       ".....kk......kk......"
       "....kkkk....kkkk....."
       "...kkppkkkkkkppkk...."
@@ -446,18 +449,18 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "....kkkkkkkkkkkk....."
       "...kxxk......kxxk...."
       "....kkk......kkk....."
-      ".....k........k......", 0 },
+      ".....k........k......", 8 },
     /* Corona de flores, arriba de la cabeza. */
-    { "corona de flores", ACC_FLORES, FRAME_CABEZA, 22, 3, 22, 8, 21, 7,
+    { "corona de flores", ACC_FLORES, LUGAR_CABEZA, FRAME_CABEZA, 22, 3, 22, 8, 21, 7,
       "...kk...........kk..."
       "..kppk.........kppk.."
       "..klgukkk.k.kkkwglk.."
       "...kuuuulkpklwwuwk..."
       "....kklgppuppgkkk...."
       "......kkkpkpkk......."
-      ".........k.k.........", 0 },
+      ".........k.k.........", 13 },
     /* Sombrero hongo, arriba de la cabeza. */
-    { "sombrero hongo", ACC_HONGO, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
+    { "sombrero hongo", ACC_HONGO, LUGAR_CABEZA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
       ".......kkkk........"
       ".....kkhhhhkkk....."
       "...kkwwwhhhwwwk...."
@@ -468,9 +471,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kkkLLLLLLLLkkk..."
       "....kLLxLLxLLk....."
       ".....kLLLLLLk......"
-      "......kkkkkk.......", 0 },
+      "......kkkkkk.......", 9 },
     /* Calabaza, arriba de la cabeza. */
-    { "calabaza", ACC_CALABAZA, FRAME_CABEZA, 25, -3, 25, 2, 15, 13,
+    { "calabaza", ACC_CALABAZA, LUGAR_CABEZA, FRAME_CABEZA, 25, -3, 25, 2, 15, 13,
       "........k......"
       ".......klk....."
       "......klAk....."
@@ -483,9 +486,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kmmRmmmmmmRzmk."
       ".kmmmmmmmmzmmk."
       "..kkkmkkmkkkk.."
-      ".....k..k......", 0 },
+      ".....k..k......", 17 },
     /* Pajarito, arriba de la cabeza. */
-    { "pajarito", ACC_PAJARITO, FRAME_CABEZA, 26, -1, 26, 4, 13, 11,
+    { "pajarito", ACC_PAJARITO, LUGAR_CABEZA, FRAME_CABEZA, 26, -1, 26, 4, 13, 11,
       ".....kk......"
       "....kyuk....."
       "..kkuuuuk...."
@@ -496,9 +499,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kuuuyyyyuuuk."
       ".kymyyymyuk.."
       "..kmmkkmmk..."
-      "...kk..kk....", 0 },
+      "...kk..kk....", 14 },
     /* Antenas de abeja, arriba de la cabeza. */
-    { "antenas de abeja", ACC_ABEJA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
+    { "antenas de abeja", ACC_ABEJA, LUGAR_CABEZA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
       "..kkk........kkkk.."
       ".kuuuk......kxuuxk."
       "kxuuuk......kuuuuk."
@@ -509,9 +512,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kxxxk......kxxxk.."
       ".kxuxk......kxuxk.."
       ".kxuxk......kxuxk.."
-      "..kkk........kkk...", 0 },
+      "..kkk........kkk...", 17 },
     /* Fez, arriba de la cabeza. */
-    { "fez", ACC_FEZ, FRAME_CABEZA, 26, -1, 26, 4, 13, 11,
+    { "fez", ACC_FEZ, LUGAR_CABEZA, FRAME_CABEZA, 26, -1, 26, 4, 13, 11,
       "....kkkkk...."
       "..kkxvvvvkk.."
       ".kxvvvkvvvxk."
@@ -522,9 +525,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "khhhhhhzzkkzk"
       "khhhhhhzzzzzk"
       ".kkhhhhzzzkk."
-      "...kkkkkkk...", 0 },
+      "...kkkkkkk...", 16 },
     /* Gorro marinero, arriba de la cabeza. */
-    { "gorro marinero", ACC_MARINERO, FRAME_CABEZA, 23, 2, 23, 7, 19, 8,
+    { "gorro marinero", ACC_MARINERO, LUGAR_CABEZA, FRAME_CABEZA, 23, 2, 23, 7, 19, 8,
       ".......kkkkkk......"
       ".....kkwwwwwwkk...."
       "...kkwwwwwwwwwwkk.."
@@ -532,9 +535,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kwwwwwwwwwwwwwk.."
       "...kffffffffffffk.."
       "....kwwwwwwwwwkk..."
-      ".....kkkkkkkkk.....", 0 },
+      ".....kkkkkkkkk.....", 5 },
     /* Sombrero de detective, arriba de la cabeza. */
-    { "sombrero de detective", ACC_DETECTIVE, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
+    { "sombrero de detective", ACC_DETECTIVE, LUGAR_CABEZA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
       "......kk....kk....."
       ".....keekkkkeek...."
       ".....keeeeeeek....."
@@ -545,9 +548,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..keeeCeoeCoeexCCek"
       "..keeCeeeeeoekkeoek"
       ".keoCeeoeCekk..kkk."
-      "..kkkkkkkkk........", 0 },
+      "..kkkkkkkkk........", 18 },
     /* Cupcake, arriba de la cabeza. */
-    { "cupcake", ACC_CUPCAKE, FRAME_CABEZA, 26, -4, 26, 1, 13, 14,
+    { "cupcake", ACC_CUPCAKE, LUGAR_CABEZA, FRAME_CABEZA, 26, -4, 26, 1, 13, 14,
       "......k......"
       ".....kyk....."
       ".....kPk....."
@@ -561,9 +564,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kmyyyyyyyyk."
       "..kyymymyyk.."
       "..kyymymyyk.."
-      "...kkkkkkk...", 0 },
+      "...kkkkkkk...", 13 },
     /* Arcoiris, arriba de la cabeza. */
-    { "arcoiris", ACC_ARCOIRIS, FRAME_CABEZA, 22, -1, 22, 4, 21, 11,
+    { "arcoiris", ACC_ARCOIRIS, LUGAR_CABEZA, FRAME_CABEZA, 22, -1, 22, 4, 21, 11,
       "........kkkkk........"
       ".....kkkhhhhhkkk....."
       "....khhoouuuoohhk...."
@@ -574,9 +577,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kwwxDk.....kDxwwk.."
       ".kwwwwwk.....kwwwwwk."
       "..kwkwk.......kwkwk.."
-      "...k.k.........k.k...", 0 },
+      "...k.k.........k.k...", 19 },
     /* Nube, arriba de la cabeza. */
-    { "nube", ACC_NUBE, FRAME_CABEZA, 23, 0, 23, 5, 19, 10,
+    { "nube", ACC_NUBE, LUGAR_CABEZA, FRAME_CABEZA, 23, 0, 23, 5, 19, 10,
       ".......kkkkk......."
       "......kwwwwwk......"
       "...kkkwwwwwwwkkk..."
@@ -586,9 +589,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..ksssksssssksssk.."
       "...kkk.kkskk.kkk..."
       ".......ksssk......."
-      "........kkk........", 0 },
+      "........kkk........", 18 },
     /* Gorro de rana, arriba de la cabeza. */
-    { "gorro de rana", ACC_RANA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
+    { "gorro de rana", ACC_RANA, LUGAR_CABEZA, FRAME_CABEZA, 23, -1, 23, 4, 19, 11,
       "....kk.......kk...."
       "..kkllk....kkllkk.."
       ".klwkwlkkkklwkwwlk."
@@ -599,9 +602,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kllAkk......kkkglk."
       "klgk..........kAlk."
       ".klk..........klk.."
-      "..k............k...", 0 },
+      "..k............k...", 19 },
     /* Sombrero mexicano, arriba de la cabeza. */
-    { "sombrero mexicano", ACC_SOMBRERO, FRAME_CABEZA, 22, -1, 22, 4, 21, 11,
+    { "sombrero mexicano", ACC_SOMBRERO, LUGAR_CABEZA, FRAME_CABEZA, 22, -1, 22, 4, 21, 11,
       ".........kkk........."
       "........kuuuk........"
       ".......kuuuuuk......."
@@ -612,9 +615,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kuuuuuuuuuuuuuuuuuk."
       "..kuuuuuuAuAuuuuuuk.."
       "...kkhuuhuuuhuuhkk..."
-      ".....kkkkkkkkkkk.....", 0 },
+      ".....kkkkkkkkkkk.....", 20 },
     /* Margarita, en la oreja izquierda. */
-    { "margarita", ACC_MARGARITA, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
+    { "margarita", ACC_MARGARITA, LUGAR_OREJA_I, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
       "....k...."
       "..kkwkk.."
       ".kwwwwwk."
@@ -625,7 +628,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..klllk.."
       "...kkk...", 0 },
     /* Girasol, en la oreja izquierda. */
-    { "girasol", ACC_GIRASOL, FRAME_CABEZA, 15, 5, 13, 13, 10, 10,
+    { "girasol", ACC_GIRASOL, LUGAR_OREJA_I, FRAME_CABEZA, 15, 5, 13, 13, 10, 10,
       "....kk...."
       "..kkyykk.."
       ".kyyyyyyk."
@@ -635,9 +638,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kkyykk.."
       "..kAkkAAk."
       "..kAkAAk.."
-      "...k.kk...", 0 },
+      "...k.kk...", 9 },
     /* Rosa, en la oreja derecha. */
-    { "rosa", ACC_ROSA, FRAME_CABEZA, 39, 5, 41, 13, 9, 9,
+    { "rosa", ACC_ROSA, LUGAR_OREJA_D, FRAME_CABEZA, 39, 5, 41, 13, 9, 9,
       "...kkk..."
       "..kRRnkk."
       ".kRnrxnnk"
@@ -646,9 +649,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".knzznnnk"
       ".klnzzzlk"
       ".kllkllk."
-      "..kk.kk..", 0 },
+      "..kk.kk..", 5 },
     /* Hoja de otono, en la oreja izquierda. */
-    { "hoja de otono", ACC_HOJA, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
+    { "hoja de otono", ACC_HOJA, LUGAR_OREJA_I, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
       "........."
       "....k...."
       ".k.kmk.k."
@@ -657,9 +660,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kvvvvvk."
       ".khhkhhk."
       "..kk.kk.."
-      ".........", 0 },
+      ".........", 5 },
     /* Mariposa, en la oreja derecha. */
-    { "mariposa", ACC_MARIPOSA, FRAME_CABEZA, 38, 5, 40, 13, 11, 9,
+    { "mariposa", ACC_MARIPOSA, LUGAR_OREJA_D, FRAME_CABEZA, 38, 5, 40, 13, 11, 9,
       "..........."
       ".kkk...kkk."
       "kbbbkkkbbbk"
@@ -668,9 +671,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kbbcbbk.."
       ".kbctctcbk."
       ".kbbkkkbbk."
-      "..kk...kk..", 0 },
+      "..kk...kk..", 8 },
     /* Vaquita de san antonio, en la oreja derecha. */
-    { "vaquita de san antonio", ACC_VAQUITA, FRAME_CABEZA, 39, 6, 41, 14, 9, 8,
+    { "vaquita de san antonio", ACC_VAQUITA, LUGAR_OREJA_D, FRAME_CABEZA, 39, 6, 41, 14, 9, 8,
       "..kkkkk.."
       ".khhhhhk."
       ".khhhhhhk"
@@ -678,9 +681,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "khhhkhhhk"
       ".khkkkhk."
       "..kkkkk.."
-      ".........", 0 },
+      ".........", 3 },
     /* Frutilla, en la oreja izquierda. */
-    { "frutilla", ACC_FRUTILLA, FRAME_CABEZA, 15, 5, 14, 13, 9, 10,
+    { "frutilla", ACC_FRUTILLA, LUGAR_OREJA_I, FRAME_CABEZA, 15, 5, 14, 13, 9, 10,
       "....k...."
       "..kklkk.."
       ".klklklk."
@@ -690,9 +693,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".khhhhhk."
       ".khhhhhk."
       "..khhhk.."
-      "...kkk...", 0 },
+      "...kkk...", 2 },
     /* Cerezas, en la oreja derecha. */
-    { "cerezas", ACC_CEREZAS, FRAME_CABEZA, 39, 5, 41, 13, 9, 10,
+    { "cerezas", ACC_CEREZAS, LUGAR_OREJA_D, FRAME_CABEZA, 39, 5, 41, 13, 9, 10,
       ".....kkk."
       "....kxAAk"
       "...kxAAAk"
@@ -702,9 +705,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "khhhxLhhk"
       "khhrhhhhk"
       ".khhkhhk."
-      "..kk.kk..", 0 },
+      "..kk.kk..", 7 },
     /* Luna, en la oreja derecha. */
-    { "luna", ACC_LUNA, FRAME_CABEZA, 39, 5, 41, 13, 9, 9,
+    { "luna", ACC_LUNA, LUGAR_OREJA_D, FRAME_CABEZA, 39, 5, 41, 13, 9, 9,
       "....kk..."
       "..kkuuk.."
       ".kuwuk..."
@@ -713,9 +716,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kouuuk.k."
       ".kuuuukok"
       "..kouuok."
-      "...kkkk..", 0 },
+      "...kkkk..", 10 },
     /* Rayo, en la oreja izquierda. */
-    { "rayo", ACC_RAYO, FRAME_CABEZA, 16, 5, 14, 13, 8, 10,
+    { "rayo", ACC_RAYO, LUGAR_OREJA_I, FRAME_CABEZA, 16, 5, 14, 13, 8, 10,
       "...kkkk."
       "..kuuuok"
       "..kwuok."
@@ -725,9 +728,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "..kuok.."
       ".kukk..."
       "..k....."
-      "........", 0 },
+      "........", 12 },
     /* Trebol, en la oreja izquierda. */
-    { "trebol", ACC_TREBOL, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
+    { "trebol", ACC_TREBOL, LUGAR_OREJA_I, FRAME_CABEZA, 15, 6, 14, 14, 9, 9,
       "..kk.kk.."
       ".kglkllk."
       "klllllllk"
@@ -736,9 +739,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".klAAllk."
       "..kklkk.."
       "....k...."
-      ".........", 0 },
+      ".........", 6 },
     /* Copo de nieve, en la oreja derecha. */
-    { "copo de nieve", ACC_COPO, FRAME_CABEZA, 39, 5, 41, 13, 9, 9,
+    { "copo de nieve", ACC_COPO, LUGAR_OREJA_D, FRAME_CABEZA, 39, 5, 41, 13, 9, 9,
       "....k...."
       "...ktk..."
       ".kkktkkk."
@@ -747,9 +750,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "kttswsttk"
       ".kkktkkk."
       "...ktk..."
-      "....k....", 0 },
+      "....k....", 11 },
     /* Nota musical, en la oreja derecha. */
-    { "nota musical", ACC_NOTA, FRAME_CABEZA, 39, 5, 41, 13, 8, 10,
+    { "nota musical", ACC_NOTA, LUGAR_OREJA_D, FRAME_CABEZA, 39, 5, 41, 13, 8, 10,
       "......k."
       "....kkbk"
       "...kbbbk"
@@ -759,17 +762,17 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kbkkbbk"
       "kwbkbbbk"
       "kbbkkbk."
-      ".kk..k..", 0 },
+      ".kk..k..", 9 },
     /* Caramelo, en la oreja izquierda. */
-    { "caramelo", ACC_CARAMELO, FRAME_CABEZA, 14, 7, 13, 15, 11, 6,
+    { "caramelo", ACC_CARAMELO, LUGAR_OREJA_I, FRAME_CABEZA, 14, 7, 13, 15, 11, 6,
       "....kkk...."
       ".k.kwwqk.k."
       "kPkqqwqwkPk"
       "kPPwqqqqPPk"
       ".kkkqwwkkk."
-      "....kkk....", 0 },
+      "....kkk....", 8 },
     /* Pluma, en la oreja derecha. */
-    { "pluma", ACC_PLUMA, FRAME_CABEZA, 40, 4, 42, 12, 6, 11,
+    { "pluma", ACC_PLUMA, LUGAR_OREJA_D, FRAME_CABEZA, 40, 4, 42, 12, 6, 11,
       "......"
       "......"
       "..kkk."
@@ -780,9 +783,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".ktgk."
       ".kik.."
       "..k..."
-      "......", 0 },
+      "......", 11 },
     /* Aro dorado, en la oreja izquierda. */
-    { "aro dorado", ACC_ARO, FRAME_CABEZA, 17, 6, 15, 14, 6, 8,
+    { "aro dorado", ACC_ARO, LUGAR_OREJA_I, FRAME_CABEZA, 17, 6, 15, 14, 6, 8,
       "..kk.."
       ".kyyk."
       "kykkyk"
@@ -790,9 +793,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kyyk."
       ".kLvk."
       ".kzzk."
-      "..kk..", 0 },
+      "..kk..", 12 },
     /* Pajarita, en el cuello. */
-    { "pajarita", ACC_PAJARITA, FRAME_CUELLO, 26, 39, 26, 43, 11, 6,
+    { "pajarita", ACC_PAJARITA, LUGAR_CUELLO, FRAME_CUELLO, 26, 39, 26, 43, 11, 6,
       "..kk...kk.."
       ".khhkkkhhk."
       "khhhhhhhhhk"
@@ -800,7 +803,7 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".khhkkkhhk."
       "..kk...kk..", 0 },
     /* Cascabel, en el cuello. */
-    { "cascabel", ACC_CASCABEL, FRAME_CUELLO, 28, 38, 27, 42, 8, 8,
+    { "cascabel", ACC_CASCABEL, LUGAR_CUELLO, FRAME_CUELLO, 28, 38, 27, 42, 8, 8,
       ".kk..kk."
       "kvvkkRvk"
       "kvzvvzvk"
@@ -808,9 +811,9 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kyyyyk."
       ".kmyymk."
       "..kmmk.."
-      "...kk...", 0 },
+      "...kk...", 4 },
     /* Medalla, en el cuello. */
-    { "medalla", ACC_MEDALLA, FRAME_CUELLO, 28, 37, 27, 40, 8, 11,
+    { "medalla", ACC_MEDALLA, LUGAR_CUELLO, FRAME_CUELLO, 28, 37, 27, 40, 8, 11,
       ".kk..kk."
       "kfskksfk"
       ".ksffsk."
@@ -821,24 +824,24 @@ static const llama_acc_t LLAMA_ACCS[] = {
       "koyyyyyk"
       "kyyyyyuk"
       ".kkmmkk."
-      "...kk...", 0 },
+      "...kk...", 10 },
     /* Collar de perlas, en el cuello. */
-    { "collar de perlas", ACC_PERLAS, FRAME_CUELLO, 23, 39, 22, 43, 18, 6,
+    { "collar de perlas", ACC_PERLAS, LUGAR_CUELLO, FRAME_CUELLO, 23, 39, 22, 43, 18, 6,
       "...kk.........kk.."
       "..kPPkk....kkkPPk."
       "...kwwPkkkkwwwPk.."
       "....kPkwwwwkPPk..."
       ".....k.kPPk.kk...."
-      "........kk........", 0 },
+      "........kk........", 7 },
     /* Collar hawaiano, en el cuello. */
-    { "collar hawaiano", ACC_HAWAIANO, FRAME_CUELLO, 22, 39, 21, 42, 20, 7,
+    { "collar hawaiano", ACC_HAWAIANO, LUGAR_CUELLO, FRAME_CUELLO, 22, 39, 21, 42, 20, 7,
       "...................."
       "..k.kk.......kk.k..."
       ".klkyuk..k..kyykAk.."
       "..kuyyukkqkkuyyuk..."
       "...kkAqqqqqqkAkk...."
       ".....kkqqqqk.k......"
-      ".......kkkk.........", 0 },
+      ".......kkkk.........", 15 },
 };
 #define LLAMA_NACCS ((int)(sizeof LLAMA_ACCS / sizeof LLAMA_ACCS[0]))
 
@@ -854,18 +857,6 @@ static const char LLAMA_ANTEOJOS_N[] =
     "kdddddddk.........kdddddddk"
     ".kdddddk...........kdddddk."
     "..kkkkk.............kkkkk..";
-
-/* Lo que se gana en cada nivel, para que la llama lo cuente. */
-static const struct {
-    uint8_t nivel;
-    const char *premio;
-} LLAMA_PREMIOS[] = {
-    { 2, "una estrella para la cabeza" },
-    { 3, "el pelaje dorado" },
-    { 4, "un corazon para la oreja" },
-    { 5, "el pelaje galaxia" },
-    { 6, "una aureola brillante" },
-};
 
 /* ---- looks ----------------------------------------------------------------
  * Pelaje (indice en LLAMA_SKINS) y accesorios (suma de ACC_*). */

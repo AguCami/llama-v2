@@ -77,10 +77,10 @@ static lv_obj_t *wheel_sprite(lv_obj_t *parent, const char *rows, int w, int h, 
 }
 
 static lv_obj_t *s_wbtn, *s_wov, *s_wtab[3];
-/* Los accesorios no entran todos en un circulo: van de a WHEEL_PER por
- * pagina, y la ultima opcion de la rueda pasa a la pagina siguiente. */
+/* Los accesorios van por lugar (cabeza, orejas, cuello y cara), de a lo sumo
+ * WHEEL_PER por pagina; la ultima opcion de la rueda pasa a la siguiente. */
 #define WHEEL_PER 11
-#define WHEEL_NPAGES ((LLAMA_NACCS + WHEEL_PER - 1) / WHEEL_PER)
+#define WHEEL_MAXPAGES 12
 #define WHEEL_SLOTS (LLAMA_NSKINS > WHEEL_PER + 1 ? LLAMA_NSKINS : WHEEL_PER + 1)
 #define WHEEL_MORE (-1)     /* la opcion "mas" */
 static lv_obj_t *s_witem[WHEEL_SLOTS];
@@ -88,6 +88,46 @@ static lv_obj_t *s_wlock[WHEEL_SLOTS];   /* "Nv3" */
 static int s_wcat;          /* 0: pelaje, 1: accesorios, 2: cual llama */
 static int s_wpage;         /* la pagina de accesorios */
 #define WHEEL_NMODELS 2
+
+/* Las paginas: los accesorios ordenados por lugar y nivel. */
+static uint8_t s_word[LLAMA_NACCS];
+static uint8_t s_pg_at[WHEEL_MAXPAGES], s_pg_n[WHEEL_MAXPAGES], s_pg_grp[WHEEL_MAXPAGES];
+static uint8_t s_pg_of[WHEEL_MAXPAGES], s_pg_tot[WHEEL_MAXPAGES];   /* "Cabeza 2/3" */
+static int s_npages;
+static const char *const WHEEL_GRP[] = { "Cabeza", "Oreja izq", "Oreja der", "Cuello y cara" };
+
+static int wheel_grp(const llama_acc_t *a)
+{
+    return a->lugar == LUGAR_CARA ? LUGAR_CUELLO : a->lugar;   /* la cara sola es uno: va con el cuello */
+}
+
+static void wheel_pages(void)
+{
+    if (s_npages) {
+        return;
+    }
+    int k = 0;
+    for (int g = 0; g < 4; g++) {
+        int at = k;
+        for (int lv = 0; lv <= 255; lv++) {
+            for (int i = 0; i < LLAMA_NACCS; i++) {
+                if (wheel_grp(&LLAMA_ACCS[i]) == g && LLAMA_ACCS[i].nivel == lv) {
+                    s_word[k++] = (uint8_t)i;
+                }
+            }
+        }
+        int cnt = k - at, np = (cnt + WHEEL_PER - 1) / WHEEL_PER;
+        for (int p = 0; p < np && s_npages < WHEEL_MAXPAGES; p++) {
+            int a = at + cnt * p / np, b = at + cnt * (p + 1) / np;   /* parejas: 11, 11, 11 */
+            s_pg_at[s_npages] = (uint8_t)a;
+            s_pg_n[s_npages] = (uint8_t)(b - a);
+            s_pg_grp[s_npages] = (uint8_t)g;
+            s_pg_of[s_npages] = (uint8_t)p;
+            s_pg_tot[s_npages] = (uint8_t)np;
+            s_npages++;
+        }
+    }
+}
 
 static const char ICON_MAS[] =   /* flecha: la pagina siguiente */
     "..w..."
@@ -107,19 +147,16 @@ static int wheel_nslots(void)
     if (!s_wcat) {
         return LLAMA_NSKINS;
     }
-    if (WHEEL_NPAGES <= 1) {
-        return LLAMA_NACCS;
-    }
-    int left = LLAMA_NACCS - s_wpage * WHEEL_PER;
-    return (left < WHEEL_PER ? left : WHEEL_PER) + 1;
+    wheel_pages();
+    return s_pg_n[s_wpage] + 1;
 }
 
 static int wheel_slot_item(int slot)
 {
-    if (s_wcat != 1 || WHEEL_NPAGES <= 1) {
+    if (s_wcat != 1) {
         return slot;
     }
-    return slot == wheel_nslots() - 1 ? WHEEL_MORE : s_wpage * WHEEL_PER + slot;
+    return slot == wheel_nslots() - 1 ? WHEEL_MORE : s_word[s_pg_at[s_wpage] + slot];
 }
 
 /* La cabeza de cada llama, como se ve ahora (pelaje y accesorios): se la
@@ -208,7 +245,7 @@ static void wheel_item_cb(lv_event_t *e)
 {
     int i = wheel_slot_item((int)(intptr_t)lv_event_get_user_data(e));
     if (i == WHEEL_MORE) {
-        s_wpage = (s_wpage + 1) % WHEEL_NPAGES;
+        s_wpage = (s_wpage + 1) % s_npages;
         wheel_fill();
         return;
     }
@@ -221,7 +258,8 @@ static void wheel_item_cb(lv_event_t *e)
     if (s_wcat == 2) {
         s_model = i;
     } else if (s_wcat) {
-        s_accs ^= LLAMA_ACCS[i].bit;
+        uint64_t b = LLAMA_ACCS[i].bit;   /* uno por lugar: el nuevo saca al que estaba */
+        s_accs = (s_accs & b) ? s_accs & ~b : (s_accs & ~lugar_mask(LLAMA_ACCS[i].lugar)) | b;
     } else {
         s_skin = i;
     }
@@ -276,10 +314,19 @@ static void wheel_fill(void)
             if (sp) {
                 lv_obj_center(sp);
             }
-            lv_obj_t *pg = lv_label_create(s_wov);   /* "2/6": la pagina */
+            lv_obj_t *pg = lv_label_create(s_wov);   /* "Cabeza 2/3": la pagina */
             lv_obj_set_style_text_font(pg, &lv_font_unscii_8, 0);
             lv_obj_set_style_text_color(pg, lv_color_hex(0xe9cdb4), 0);
-            lv_label_set_text_fmt(pg, "%d/%d", s_wpage + 1, WHEEL_NPAGES);
+            lv_obj_set_style_bg_color(pg, lv_color_hex(0x2a1c15), 0);
+            lv_obj_set_style_bg_opa(pg, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(pg, 4, 0);
+            lv_obj_set_style_pad_hor(pg, 3, 0);
+            if (s_pg_tot[s_wpage] > 1) {
+                lv_label_set_text_fmt(pg, "%s %d/%d", WHEEL_GRP[s_pg_grp[s_wpage]], s_pg_of[s_wpage] + 1,
+                                      s_pg_tot[s_wpage]);
+            } else {
+                lv_label_set_text(pg, WHEEL_GRP[s_pg_grp[s_wpage]]);
+            }
             lv_obj_align_to(pg, o, LV_ALIGN_OUT_BOTTOM_MID, 0, 1);
             lv_obj_remove_flag(pg, LV_OBJ_FLAG_CLICKABLE);
             s_wlock[slot] = pg;

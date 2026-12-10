@@ -13,7 +13,32 @@ for i, s in enumerate(SPEC):
     if i not in rows and s[2] != 'CODIGO' and PLACEHOLDER:
         rows[i] = ['kkk', 'kyk', 'kkk']
 
-NIVEL = {'ESTRELLA': 2, 'CORAZON': 4, 'AUREOLA': 6}
+# En que nivel de la mascota se gana cada uno (0: desde el principio).
+# Los pelajes dorado (3) y galaxia (5) estan en LLAMA_SKINS.
+NIVEL = {
+    'ESTRELLA': 2, 'GALERA': 2, 'FRUTILLA': 2,
+    'GORRO_LANA': 3, 'VAQUITA': 3,
+    'CORAZON': 4, 'PAJA': 4, 'CASCABEL': 4,
+    'MARINERO': 5, 'HOJA': 5, 'ROSA': 5,
+    'AUREOLA': 6, 'VAQUERO': 6, 'TREBOL': 6,
+    'CHEF': 7, 'CEREZAS': 7, 'PERLAS': 7,
+    'GATO': 8, 'MARIPOSA': 8, 'CARAMELO': 8,
+    'HONGO': 9, 'GIRASOL': 9, 'NOTA': 9,
+    'BRUJA': 10, 'LUNA': 10, 'MEDALLA': 10,
+    'NAVIDAD': 11, 'COPO': 11, 'PLUMA': 11,
+    'BIRRETE': 12, 'RAYO': 12, 'ARO': 12,
+    'TIARA': 13, 'CUPCAKE': 13, 'FLORES': 13,
+    'VIKINGO': 14, 'PAJARITO': 14,
+    'PIRATA': 15, 'HAWAIANO': 15,
+    'CUERNITOS': 16, 'FEZ': 16,
+    'CALABAZA': 17, 'ABEJA': 17,
+    'DETECTIVE': 18, 'NUBE': 18,
+    'RANA': 19, 'ARCOIRIS': 19,
+    'UNICORNIO': 20, 'SOMBRERO': 20,
+}
+# Donde va: de cada lugar se puede poner uno solo a la vez.
+LUGAR = dict(CIMA='LUGAR_CABEZA', AUREOLA='LUGAR_CABEZA', ESTRELLA='LUGAR_OREJA_D', OREJA_D='LUGAR_OREJA_D',
+             OREJA_I='LUGAR_OREJA_I', CUELLO='LUGAR_CUELLO', CODIGO='LUGAR_CUELLO', CARA='LUGAR_CARA')
 # Centro de cada lugar: (clasica), (nueva). Los de CIMA apoyan abajo en y.
 SLOT = {
     'OREJA_I': ((20.0, 10.5), (18.5, 18.5)),
@@ -59,10 +84,13 @@ out.append('''/* ---- accesorios -----------------------------------------------
 for i, s in enumerate(SPEC):
     out.append('#define ACC_%s (1ull << %d)\n' % (s[1], i))
 out.append('''enum { FRAME_CABEZA, FRAME_CARA, FRAME_CUELLO };
+/* De cada lugar se usa uno solo a la vez: elegir otro saca el que estaba. */
+enum { LUGAR_CABEZA, LUGAR_OREJA_I, LUGAR_OREJA_D, LUGAR_CUELLO, LUGAR_CARA, LUGAR_COUNT };
 
 typedef struct {
     const char *name;
     uint64_t bit;
+    uint8_t lugar;
     uint8_t frame;
     int8_t x, y;        /* llama clasica */
     int8_t nx, ny;      /* llama nueva */
@@ -78,14 +106,14 @@ slotname = dict(CIMA='arriba de la cabeza', OREJA_I='en la oreja izquierda', ORE
                 AUREOLA='flota arriba de la cabeza', CODIGO='dibujada por codigo')
 for i, (name, cid, slot, w, h, desc) in enumerate(SPEC):
     if slot == 'CODIGO':
-        out.append('    /* %s: %s. */\n    { "%s", ACC_%s, FRAME_CABEZA, 0, 0, 0, 0, 0, 0, NULL, 0 },\n' % (name.capitalize(), slotname[slot], name, cid))
+        out.append('    /* %s: %s. */\n    { "%s", ACC_%s, %s, FRAME_CABEZA, 0, 0, 0, 0, 0, 0, NULL, %d },\n' % (name.capitalize(), slotname[slot], name, cid, LUGAR[slot], NIVEL.get(cid, 0)))
         continue
     r = rows[i]
     w, h = len(r[0]), len(r)
     (x, y), (nx, ny) = place(slot, w, h)
     fr = 'FRAME_CARA' if slot == 'CARA' else 'FRAME_CUELLO' if slot == 'CUELLO' else 'FRAME_CABEZA'
     out.append('    /* %s, %s. */\n' % (name.capitalize(), slotname[slot]))
-    out.append('    { "%s", ACC_%s, %s, %d, %d, %d, %d, %d, %d,\n' % (name, cid, fr, x, y, nx, ny, w, h))
+    out.append('    { "%s", ACC_%s, %s, %s, %d, %d, %d, %d, %d, %d,\n' % (name, cid, LUGAR[slot], fr, x, y, nx, ny, w, h))
     out.append(''.join('      "%s"\n' % row for row in r).rstrip('\n') + ', %d },\n' % NIVEL.get(cid, 0))
 out.append('};\n#define LLAMA_NACCS ((int)(sizeof LLAMA_ACCS / sizeof LLAMA_ACCS[0]))\n\n')
 # anteojos de la llama nueva: mas anchos
@@ -97,7 +125,7 @@ out.append('static const char LLAMA_ANTEOJOS_N[] =\n' + ''.join('    "%s"\n' % r
 
 src = open(INC, encoding='utf-8').read()
 a = src.index('/* ---- colores de los accesorios')
-b = src.index('/* Lo que se gana en cada nivel')
+b = src.index('/* ---- looks')
 src = src[:a] + ''.join(out) + src[b:]
 src = src.replace('    uint32_t accs;\n} llama_look_t;', '    uint64_t accs;\n} llama_look_t;')
 open(INC, 'w', encoding='utf-8').write(src)

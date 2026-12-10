@@ -115,6 +115,46 @@ static int s_model = 1;         /* 0: la llama clasica, 1: la nueva (dibujo de H
 static volatile int s_mood;
 static int s_skin = 0;
 static uint64_t s_accs = 0;   /* ACC_*: hasta 64 accesorios */
+static uint64_t s_show;       /* los de s_accs que ya se ganaron: los que se dibujan */
+static int pet_level(void);
+
+/* Todos los accesorios de un lugar (cabeza, cuello...). */
+static uint64_t lugar_mask(int lugar)
+{
+    uint64_t m = 0;
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        if (LLAMA_ACCS[i].lugar == lugar) {
+            m |= LLAMA_ACCS[i].bit;
+        }
+    }
+    return m;
+}
+
+/* Uno solo por lugar: si hay dos sombreros queda el primero. */
+static uint64_t accs_fix(uint64_t m)
+{
+    uint64_t out = 0, used = 0;
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        const llama_acc_t *a = &LLAMA_ACCS[i];
+        if ((m & a->bit) && !(used & (1ull << a->lugar))) {
+            out |= a->bit;
+            used |= 1ull << a->lugar;
+        }
+    }
+    return out;
+}
+
+/* Lo que todavia no se gano no se dibuja (un look o la voz pueden pedirlo). */
+static void update_show(void)
+{
+    int lv = pet_level();
+    s_show = 0;
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        if ((s_accs & LLAMA_ACCS[i].bit) && LLAMA_ACCS[i].nivel <= lv) {
+            s_show |= LLAMA_ACCS[i].bit;
+        }
+    }
+}
 static float s_look_t = -10;    /* cuando cambio el look, para el destello */
 
 enum { EYE_OPEN, EYE_WIDE, EYE_HALF, EYE_CLOSED, EYE_HAPPY, EYE_SLEEP, EYE_X, EYE_HEART, EYE_WINK };
@@ -592,6 +632,7 @@ static shape_t wool(float cx, float cy, float rx, float ry, float fluff, int lob
 
 static void draw_llama(void)
 {
+    update_show();
     const pose_t *p = &f.p;
     memset(s_grid, 0, sizeof s_grid);
 
@@ -627,7 +668,7 @@ static void draw_llama(void)
     draw_shape(&neck_m, &neck);
 
     /* Bufanda: una banda a rayas alrededor del cuello y una punta que cuelga. */
-    if (s_accs & ACC_BUFANDA) {
+    if (s_show & ACC_BUFANDA) {
         shape_t band = { SH_ELLIPSE, 32, 41.5f, 8.6f, 2.3f, 0, 0, 0,
                          { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
         draw_shape(&neck_m, &band);
@@ -643,7 +684,7 @@ static void draw_llama(void)
     /* Lo que va en el cuello (pajarita, medalla...), debajo de la cabeza. */
     for (int i = 0; i < LLAMA_NACCS; i++) {
         const llama_acc_t *a = &LLAMA_ACCS[i];
-        if ((s_accs & a->bit) && a->rows && a->frame == FRAME_CUELLO) {
+        if ((s_show & a->bit) && a->rows && a->frame == FRAME_CUELLO) {
             blit(&neck_m, a->x, a->y, a->w, a->h, a->rows, false);
         }
     }
@@ -720,7 +761,7 @@ static void draw_llama(void)
     /* Accesorios. */
     for (int i = 0; i < LLAMA_NACCS; i++) {
         const llama_acc_t *a = &LLAMA_ACCS[i];
-        if ((s_accs & a->bit) && a->rows && a->frame != FRAME_CUELLO) {
+        if ((s_show & a->bit) && a->rows && a->frame != FRAME_CUELLO) {
             blit(a->frame == FRAME_CARA ? &face : &head, a->x, a->y, a->w, a->h, a->rows, false);
         }
     }
@@ -904,14 +945,38 @@ static int pet_level(void)
     return 1;
 }
 
+/* Lo que se gana en ese nivel, en palabras ("galera, frutilla y el pelaje
+ * dorado"), o NULL si nada. Sale de los niveles de pelajes y accesorios. */
 const char *llama_avatar_premio(int nivel)
 {
-    for (size_t i = 0; i < sizeof LLAMA_PREMIOS / sizeof LLAMA_PREMIOS[0]; i++) {
-        if (LLAMA_PREMIOS[i].nivel == nivel) {
-            return LLAMA_PREMIOS[i].premio;
+    static char txt[21][112];
+    if (nivel < 2 || nivel > 20) {
+        return NULL;
+    }
+    char *t = txt[nivel];
+    if (!t[0]) {
+        const char *it[12];
+        char skin[12][32];
+        int n = 0;
+        for (int i = 0; i < LLAMA_NACCS && n < 12; i++) {
+            if (LLAMA_ACCS[i].nivel == nivel) {
+                it[n++] = LLAMA_ACCS[i].name;
+            }
+        }
+        for (int i = 0; i < LLAMA_NSKINS && n < 12; i++) {
+            if (LLAMA_SKINS[i].nivel == nivel) {
+                snprintf(skin[n], sizeof skin[n], "el pelaje %s", LLAMA_SKINS[i].name);
+                it[n] = skin[n];
+                n++;
+            }
+        }
+        size_t o = 0, cap = sizeof txt[0];
+        for (int k = 0; k < n && o + 1 < cap; k++) {
+            int w = snprintf(t + o, cap - o, "%s%s", k == 0 ? "" : k == n - 1 ? " y " : ", ", it[k]);
+            o += w > 0 ? (size_t)w : 0;
         }
     }
-    return NULL;
+    return t[0] ? t : NULL;
 }
 
 /* Estrellitas alrededor de la llama: al ganar una estrella o subir de nivel. */
@@ -1162,7 +1227,7 @@ static void apply_look(int look)
 {
     s_look = ((look % LLAMA_NLOOKS) + LLAMA_NLOOKS) % LLAMA_NLOOKS;
     s_skin = LLAMA_LOOKS[s_look].skin % LLAMA_NSKINS;
-    s_accs = LLAMA_LOOKS[s_look].accs;
+    s_accs = accs_fix(LLAMA_LOOKS[s_look].accs);
 }
 
 static void load_look(void)
@@ -1219,6 +1284,7 @@ static void load_look(void)
         s_style = *e - '0';
     }
 #endif
+    s_accs = accs_fix(s_accs);   /* de versiones viejas pueden venir dos del mismo lugar */
 }
 
 static void save_look(void)
@@ -1263,7 +1329,7 @@ size_t llama_avatar_describe_looks(char *out, size_t cap)
         o += n > 0 ? (size_t)n : 0;
         int k = 0;
         for (int a = 0; a < LLAMA_NACCS && o + 1 < cap; a++) {
-            if (l->accs & LLAMA_ACCS[a].bit) {
+            if ((l->accs & LLAMA_ACCS[a].bit) && LLAMA_ACCS[a].nivel <= pet_level()) {
                 n = snprintf(out + o, cap - o, "%s%s", k++ ? " y " : " con ", LLAMA_ACCS[a].name);
                 o += n > 0 ? (size_t)n : 0;
             }

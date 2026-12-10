@@ -235,6 +235,7 @@ static void piece(const aff_t *m, int k, bool under)
 
 static void draw_nueva(void)
 {
+    update_show();
     const pose_t *p = &f.p;
     memset(s_grid, 0, sizeof s_grid);
 
@@ -258,7 +259,7 @@ static void draw_nueva(void)
 
     /* De atras para adelante: cola, patas, cuerpo, bufanda, orejas, cabeza. */
     for (int k = 0; k < NPK_COUNT; k++) {
-        if (k == NPK_OREJA_I && (s_accs & ACC_BUFANDA)) {
+        if (k == NPK_OREJA_I && (s_show & ACC_BUFANDA)) {
             aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.35f, 0));
             shape_t band = { SH_ELLIPSE, 31.5f, 41.5f, 12.5f, 2.6f, 0, 0, 0,
                              { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
@@ -276,7 +277,7 @@ static void draw_nueva(void)
             aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.35f, 0));
             for (int a = 0; a < LLAMA_NACCS; a++) {
                 const llama_acc_t *acc = &LLAMA_ACCS[a];
-                if ((s_accs & acc->bit) && acc->rows && acc->frame == FRAME_CUELLO) {
+                if ((s_show & acc->bit) && acc->rows && acc->frame == FRAME_CUELLO) {
                     blit(&neck_m, acc->nx, acc->ny, acc->w, acc->h, acc->rows, false);
                 }
             }
@@ -323,7 +324,7 @@ static void draw_nueva(void)
     /* Accesorios. */
     for (int a = 0; a < LLAMA_NACCS; a++) {
         const llama_acc_t *acc = &LLAMA_ACCS[a];
-        if (!(s_accs & acc->bit) || !acc->rows || acc->frame == FRAME_CUELLO) {
+        if (!(s_show & acc->bit) || !acc->rows || acc->frame == FRAME_CUELLO) {
             continue;
         }
         if (acc->bit == ACC_ANTEOJOS) {
