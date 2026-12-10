@@ -171,7 +171,7 @@ char *gp_setup_json(const gp_setup_t *s)
     cJSON *tool = cJSON_CreateObject();
     cJSON_AddItemToArray(tools, tool);
     cJSON *decls = cJSON_AddArrayToObject(tool, "functionDeclarations");
-    char desc[640];
+    static char desc[1200];   /* fuera de la pila: la lista de looks es larga */
     snprintf(desc, sizeof desc,
              "Cambia el pelaje y los accesorios de la llama que se ve en la pantalla. Usala cuando la persona "
              "pida otro look, otro color o un accesorio. Looks: %s",

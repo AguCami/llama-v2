@@ -114,7 +114,7 @@ static int s_model = 1;         /* 0: la llama clasica, 1: la nueva (dibujo de H
 /* El animo (llama_animo.c): 0 contenta, 1 con hambre, 2 triste. */
 static volatile int s_mood;
 static int s_skin = 0;
-static uint32_t s_accs = 0;
+static uint64_t s_accs = 0;   /* ACC_*: hasta 64 accesorios */
 static float s_look_t = -10;    /* cuando cambio el look, para el destello */
 
 enum { EYE_OPEN, EYE_WIDE, EYE_HALF, EYE_CLOSED, EYE_HAPPY, EYE_SLEEP, EYE_X, EYE_HEART, EYE_WINK };
@@ -640,6 +640,13 @@ static void draw_llama(void)
         }
         blit(&neck_m, 35, 42, 3, 6, SCARF_TAIL, false);
     }
+    /* Lo que va en el cuello (pajarita, medalla...), debajo de la cabeza. */
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        const llama_acc_t *a = &LLAMA_ACCS[i];
+        if ((s_accs & a->bit) && a->rows && a->frame == FRAME_CUELLO) {
+            blit(&neck_m, a->x, a->y, a->w, a->h, a->rows, false);
+        }
+    }
 
     /* Orejas: giran sobre su base. */
     for (int i = 0; i < 2; i++) {
@@ -713,7 +720,7 @@ static void draw_llama(void)
     /* Accesorios. */
     for (int i = 0; i < LLAMA_NACCS; i++) {
         const llama_acc_t *a = &LLAMA_ACCS[i];
-        if ((s_accs & a->bit) && a->rows) {
+        if ((s_accs & a->bit) && a->rows && a->frame != FRAME_CUELLO) {
             blit(a->frame == FRAME_CARA ? &face : &head, a->x, a->y, a->w, a->h, a->rows, false);
         }
     }
@@ -1176,10 +1183,16 @@ static void load_look(void)
     /* Lo que se armo en la rueda manda sobre el look guardado. */
     if (nvs_open("llama", NVS_READONLY, &h) == ESP_OK) {
         uint8_t skin;
-        uint32_t accs;
-        if (nvs_get_u8(h, "skin", &skin) == ESP_OK && nvs_get_u32(h, "accs", &accs) == ESP_OK) {
-            s_skin = skin % LLAMA_NSKINS;
-            s_accs = accs;
+        uint64_t accs;
+        uint32_t accs32;   /* versiones viejas: 32 accesorios */
+        if (nvs_get_u8(h, "skin", &skin) == ESP_OK) {
+            if (nvs_get_u64(h, "accs64", &accs) == ESP_OK) {
+                s_skin = skin % LLAMA_NSKINS;
+                s_accs = accs;
+            } else if (nvs_get_u32(h, "accs", &accs32) == ESP_OK) {
+                s_skin = skin % LLAMA_NSKINS;
+                s_accs = accs32;
+            }
         }
         uint8_t model;
         if (nvs_get_u8(h, "model", &model) == ESP_OK) {
@@ -1197,7 +1210,7 @@ static void load_look(void)
         s_skin = atoi(e) % LLAMA_NSKINS;
     }
     if ((e = getenv("LLAMA_ACC")) && *e) {
-        s_accs = (uint32_t)strtoul(e, NULL, 0);
+        s_accs = (uint64_t)strtoull(e, NULL, 0);
     }
     if ((e = getenv("LLAMA_MODEL")) && *e) {
         s_model = atoi(e) ? 1 : 0;
@@ -1215,7 +1228,7 @@ static void save_look(void)
     if (nvs_open("llama", NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, "look", (uint8_t)s_look);
         nvs_set_u8(h, "skin", (uint8_t)s_skin);
-        nvs_set_u32(h, "accs", s_accs);
+        nvs_set_u64(h, "accs64", s_accs);
         nvs_set_u8(h, "model", (uint8_t)s_model);
         nvs_commit(h);
         nvs_close(h);
