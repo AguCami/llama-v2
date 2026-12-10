@@ -878,6 +878,88 @@ void llama_avatar_set_mood(int mood)
     s_mood = mood;
 }
 
+/* ---- la mascota que crece (llama_mascota.c) ------------------------------- */
+
+/* El nivel de la mascota. Sin llama_gemini (el simulador) es LLAMA_NIVEL o 1. */
+__attribute__((weak)) int llama_pet_level(void);
+
+static int pet_level(void)
+{
+    if (llama_pet_level) {
+        return llama_pet_level();
+    }
+#ifndef ESP_PLATFORM
+    const char *e = getenv("LLAMA_NIVEL");
+    if (e) {
+        return atoi(e);
+    }
+#endif
+    return 1;
+}
+
+const char *llama_avatar_premio(int nivel)
+{
+    for (size_t i = 0; i < sizeof LLAMA_PREMIOS / sizeof LLAMA_PREMIOS[0]; i++) {
+        if (LLAMA_PREMIOS[i].nivel == nivel) {
+            return LLAMA_PREMIOS[i].premio;
+        }
+    }
+    return NULL;
+}
+
+/* Estrellitas alrededor de la llama: al ganar una estrella o subir de nivel. */
+static atomic_bool s_sparkle_req;
+static float s_sparkle_t = -100;
+static uint64_t s_sparkle_cells[G];   /* donde hay estrellitas este cuadro (G == 64) */
+#define SPARKLE_S 2.6f
+
+void llama_avatar_sparkle(void)
+{
+    atomic_store(&s_sparkle_req, true);
+}
+
+static void draw_sparkles(float t)
+{
+    if (atomic_exchange(&s_sparkle_req, false)) {
+        s_sparkle_t = t;
+    }
+#ifndef ESP_PLATFORM
+    if (getenv("LLAMA_DESTELLO") && t - s_sparkle_t > 5) {   /* simulador: para verlo */
+        s_sparkle_t = t;
+    }
+#endif
+    memset(s_sparkle_cells, 0, sizeof s_sparkle_cells);
+    float e = t - s_sparkle_t;
+    if (e < 0 || e > SPARKLE_S) {
+        return;
+    }
+    static const int8_t AT[][2] = { { 9, 16 }, { 55, 12 }, { 5, 36 }, { 58, 33 }, { 12, 52 }, { 52, 50 },
+                                    { 31, 4 } };
+    const uint8_t Y = s_char_idx['y'], W = s_char_idx['w'];
+    for (size_t i = 0; i < sizeof AT / sizeof AT[0]; i++) {
+        float ph = e * 3.0f - (float)i * 0.35f;   /* cada una aparece un poco despues */
+        if (ph < 0) {
+            continue;
+        }
+        float k = sinf(fminf(ph, 3.14159f));       /* crece y se achica */
+        if (e > SPARKLE_S - 0.6f) {
+            k *= (SPARKLE_S - e) / 0.6f;
+        }
+        int arm = k > 0.7f ? 2 : k > 0.25f ? 1 : 0;
+        int cx = AT[i][0], cy = AT[i][1] - (int)(e * 2.0f);
+        for (int d = -arm; d <= arm; d++) {
+            int pts[2][2] = { { cx + d, cy }, { cx, cy + d } };
+            for (int j = 0; j < 2; j++) {
+                int x = pts[j][0], y = pts[j][1];
+                if ((unsigned)x < G && (unsigned)y < G && !s_grid[y * G + x]) {
+                    s_grid[y * G + x] = d == 0 ? W : Y;
+                    s_sparkle_cells[y] |= 1ull << x;
+                }
+            }
+        }
+    }
+}
+
 static void animate(const muse_pose_t *mp, muse_mode_t mode, float mt)
 {
     pose_t *p = &f.p;
@@ -1248,6 +1330,7 @@ void muse_pixel_render(const muse_pose_t *mp)
     }
     place_particles(mp);
     draw_particles();
+    draw_sparkles(t);
 }
 
 /* ---- a la pantalla -------------------------------------------------------- */
@@ -1328,7 +1411,7 @@ bool llama_avatar_head(uint32_t *argb, int max_w, int max_h, int *w, int *h)
     for (int y = 0; y < rows; y++) {
         for (int x = 0; x < G; x++) {
             uint8_t c = s_grid[y * G + x];
-            if (c && (c < P_ACC0 || c > P_ACC3)) {
+            if (c && (c < P_ACC0 || c > P_ACC3) && !(s_sparkle_cells[y] >> x & 1)) {
                 if (x < x0) x0 = x;
                 if (x > x1) x1 = x;
                 if (y < y0) y0 = y;
@@ -1348,6 +1431,9 @@ bool llama_avatar_head(uint32_t *argb, int max_w, int max_h, int *w, int *h)
     for (int y = 0; y < *h; y++) {
         for (int x = 0; x < *w; x++) {
             uint8_t c = s_grid[(y0 + y / k) * G + x0 + x / k];
+            if (s_sparkle_cells[y0 + y / k] >> (x0 + x / k) & 1) {
+                c = 0;   /* las estrellitas no son parte de la cabeza */
+            }
             uint32_t v = 0;
             if (c && (c < P_ACC0 || c > P_ACC3)) {
                 uint16_t p = s_pal[c];

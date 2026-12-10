@@ -116,11 +116,22 @@ static int64_t s_idle_since;
 static int64_t s_done_at;
 static int64_t s_error_until;
 
-/* Un aviso para decir sin que nadie apriete (un recordatorio). */
+/* Avisos para decir sin que nadie apriete (recordatorios, temporizador,
+ * buenos dias, mensajes): una colita chica. */
+#define ANN_Q 4
+#define ANN_TEXT 200
+typedef struct {
+    int kind;
+    char text[ANN_TEXT];
+} ann_t;
 static portMUX_TYPE s_ann_mux = portMUX_INITIALIZER_UNLOCKED;
-static char s_ann[80];
+static ann_t s_annq[ANN_Q];
+static int s_ann_head, s_ann_n;
 static atomic_bool s_ann_pending;
-static char s_rem_cap[96];              /* el texto del recordatorio, que queda escrito un rato */
+static bool s_sleep_after;              /* buenas noches: al terminar de hablar, se duerme */
+static bool s_google;                   /* buscar en Google (>gemini.google=1) */
+static char s_looks[512];
+static char s_rem_cap[220];             /* el texto del aviso, que queda escrito un rato */
 static int64_t s_rem_until;
 #define REM_SHOW_US (60 * 1000000LL)
 
@@ -140,6 +151,9 @@ static void load_key(void)
         if (nvs_get_str(h, "gkey", s_key, &n) != ESP_OK) {
             strlcpy(s_key, CONFIG_LLAMA_GEMINI_API_KEY, sizeof s_key);
         }
+        uint8_t g = 0;
+        nvs_get_u8(h, "google", &g);
+        s_google = g;
         nvs_close(h);
     }
 }
@@ -254,12 +268,15 @@ static void subs_text(const char *text)
 
 static cJSON *do_tool(const char *name, const cJSON *args)
 {
-    cJSON *r = llama_rec_tool(name, args);
-    if (!r) {
-        r = llama_animo_tool(name, args);
-    }
-    if (r) {
-        return r;
+    cJSON *(*const MODS[])(const char *, const cJSON *) = {
+        llama_rec_tool, llama_animo_tool, llama_mem_tool, llama_clima_tool,
+        llama_timer_tool, llama_noche_tool, llama_pet_tool,
+    };
+    cJSON *r;
+    for (size_t i = 0; i < sizeof MODS / sizeof MODS[0]; i++) {
+        if ((r = MODS[i](name, args))) {
+            return r;
+        }
     }
     r = cJSON_CreateObject();
     if (!strcmp(name, "cambiar_look")) {
@@ -475,6 +492,8 @@ static bool session_ready(void)
     return s_ws && (xEventGroupGetBits(s_ev) & EV_READY) && !atomic_load(&s_stale);
 }
 
+static void build_setup(void);
+
 /* Empieza a conectar (sin esperar); true si ya esta lista o en camino. */
 static bool session_begin(void)
 {
@@ -482,6 +501,10 @@ static bool session_begin(void)
         return true;
     }
     session_close();
+    build_setup();
+    if (!s_setup) {
+        return false;
+    }
     atomic_store(&s_stale, false);
     s_close_why[0] = 0;
     static char headers[KEY_MAX + 32];
@@ -531,8 +554,22 @@ static void go_idle(void)
 {
     muse_state_set_level(0);
     muse_state_set_mode(MUSE_MODE_IDLE);
-    muse_state_set_caption("%s", now_us() < s_rem_until ? s_rem_cap : "");
     s_idle_since = now_us();
+    if (s_sleep_after) {   /* dijo buenas noches: a dormir */
+        s_sleep_after = false;
+        s_rem_until = 0;
+        muse_state_set_caption("%s", "");
+        muse_state_set_asleep(true);
+        return;
+    }
+    char cap[64];
+    if (now_us() < s_rem_until) {
+        muse_state_set_caption("%s", s_rem_cap);
+    } else if (llama_timer_caption(cap, sizeof cap)) {
+        muse_state_set_caption("%s", cap);
+    } else {
+        muse_state_set_caption("%s", "");
+    }
 }
 
 /* Espera a que se suelte el boton. */
@@ -584,6 +621,16 @@ static void talk(const muse_input_event_t *down)
     subs_off();
     s_waiting = false;
 
+    if (llama_noche_ahora()) {
+        /* De noche no conversa: lo dice y se vuelve a dormir. */
+        muse_state_set_mode(MUSE_MODE_IDLE);
+        muse_state_set_caption("%s", "Shh... es hora de dormir. ¡Hasta mañana!");
+        wait_release();
+        vTaskDelay(pdMS_TO_TICKS(3500));
+        muse_state_set_caption("%s", "");
+        muse_state_set_asleep(true);
+        return;
+    }
     if (!llama_voice_has_key()) {
         show_error("Falta la clave de Gemini", NULL);
         wait_release();
@@ -678,6 +725,7 @@ static void talk(const muse_input_event_t *down)
     }
     send_text(GP_ACTIVITY_END, strlen(GP_ACTIVITY_END));
     llama_animo_attention();   /* le hablaron: un mimo */
+    llama_pet_xp(2, LLAMA_XP_CHARLA);
     s_rem_until = 0;
 
     /* A esperar la respuesta. */
@@ -693,14 +741,92 @@ static void talk(const muse_input_event_t *down)
 
 /* ---- avisos (recordatorios) --------------------------------------------------------- */
 
-void llama_voice_announce(const char *text)
+void llama_voice_announce(int kind, const char *text)
 {
     portENTER_CRITICAL(&s_ann_mux);
-    strlcpy(s_ann, text, sizeof s_ann);
+    if (s_ann_n == ANN_Q) {   /* llena: se pierde el mas viejo */
+        s_ann_head = (s_ann_head + 1) % ANN_Q;
+        s_ann_n--;
+    }
+    ann_t *a = &s_annq[(s_ann_head + s_ann_n) % ANN_Q];
+    a->kind = kind;
+    strlcpy(a->text, text ? text : "", sizeof a->text);
+    s_ann_n++;
     portEXIT_CRITICAL(&s_ann_mux);
     atomic_store(&s_ann_pending, true);
     muse_state_nudge();
 }
+
+bool llama_voice_busy(void)
+{
+    return atomic_load(&s_ann_pending) || s_speaking || s_waiting || now_us() < s_rem_until;
+}
+
+/* Lo que se escribe en pantalla y lo que se le pide a Gemini, segun el aviso.
+ * Si no entra, se corta: es a proposito. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+/* Lo que se escribe en pantalla y lo que se le pide a Gemini, segun el aviso. */
+static void ann_texts(const ann_t *a, char *cap, size_t ccap, char *prompt, size_t pcap)
+{
+    switch (a->kind) {
+    case LLAMA_ANN_TEMPORIZADOR:
+        if (a->text[0]) {
+            snprintf(cap, ccap, "¡Terminó el tiempo! %s", a->text);
+        } else {
+            snprintf(cap, ccap, "%s", "¡Terminó el tiempo!");
+        }
+        snprintf(prompt, pcap,
+                 "[TEMPORIZADOR] Se termino el temporizador%s%s. Avisalo en voz alta y festejalo con mucha "
+                 "alegria, en una o dos oraciones.",
+                 a->text[0] ? " de: " : "", a->text);
+        break;
+    case LLAMA_ANN_NOCHE:
+        snprintf(cap, ccap, "%s", "Buenas noches...");
+        snprintf(prompt, pcap, "%s",
+                 "[BUENAS_NOCHES] Llego la hora de dormir. Despidete con un buenas noches tierno y muy corto, "
+                 "una o dos oraciones, como si bostezaras, y sin hacer preguntas.");
+        break;
+    case LLAMA_ANN_DIA:
+        snprintf(cap, ccap, "%s", "¡Buenos días!");
+        snprintf(prompt, pcap, "%s",
+                 "[BUENOS_DIAS] Llego la hora de despertarse. Saluda con un buenos dias alegre (por el nombre si "
+                 "lo sabes), di que dia es hoy (fecha_y_hora), si hay recordatorios para hoy (ver_recordatorios) "
+                 "y, si sabes en que ciudad viven, como va a estar el clima (clima). Corto: tres o cuatro "
+                 "oraciones.");
+        break;
+    case LLAMA_ANN_MENSAJE: {
+        char from[40] = "";
+        const char *msg = a->text, *bar = strchr(a->text, '|');
+        if (bar) {
+            size_t n = (size_t)(bar - a->text) < sizeof from - 1 ? (size_t)(bar - a->text) : sizeof from - 1;
+            memcpy(from, a->text, n);
+            from[n] = 0;
+            msg = bar + 1;
+        }
+        if (from[0]) {
+            snprintf(cap, ccap, "Mensaje de %s: %s", from, msg);
+        } else {
+            snprintf(cap, ccap, "Mensaje: %s", msg);
+        }
+        snprintf(prompt, pcap,
+                 "[MENSAJE] Llego al aparato un mensaje de la familia%s%s para decir en voz alta: \"%s\". Dilo "
+                 "con carino, casi tal cual, diciendo quien lo manda si se sabe, y nada mas. Si tiene malas "
+                 "palabras o cosas para grandes, no lo leas: di que llego un mensaje para los grandes.",
+                 from[0] ? " de " : "", from, msg);
+        break;
+    }
+    default:
+        snprintf(cap, ccap, "Recordatorio: %s", a->text);
+        snprintf(prompt, pcap,
+                 "[RECORDATORIO] Llego la hora de este recordatorio; avisalo ahora en voz alta, alegre y en "
+                 "una o dos oraciones: %s",
+                 a->text);
+        break;
+    }
+}
+
+#pragma GCC diagnostic pop
 
 /* Una campanita: tres notas que suben, con un poco de eco. */
 static void chime(void)
@@ -729,14 +855,20 @@ static void chime(void)
 
 static void announce_now(void)
 {
-    char text[sizeof s_ann];
+    static ann_t a;
     portENTER_CRITICAL(&s_ann_mux);
-    strlcpy(text, s_ann, sizeof text);
+    a = s_annq[s_ann_head];
+    s_ann_head = (s_ann_head + 1) % ANN_Q;
+    s_ann_n--;
+    atomic_store(&s_ann_pending, s_ann_n > 0);
     portEXIT_CRITICAL(&s_ann_mux);
-    atomic_store(&s_ann_pending, false);
+
+    static char prompt[ANN_TEXT + 420];
+    ann_texts(&a, s_rem_cap, sizeof s_rem_cap, prompt, sizeof prompt);
+    bool night = a.kind == LLAMA_ANN_NOCHE;
+    s_sleep_after = night;
 
     muse_state_set_asleep(false);   /* prende la pantalla */
-    snprintf(s_rem_cap, sizeof s_rem_cap, "Recordatorio: %s", text);
     s_rem_until = now_us() + REM_SHOW_US;
     subs_off();
     muse_state_set_mode(MUSE_MODE_SPEAKING);
@@ -748,8 +880,10 @@ static void announce_now(void)
     }
     audio_on(true);
     chime();
-    vTaskDelay(pdMS_TO_TICKS(250));
-    chime();
+    if (!night) {   /* a la noche, una sola y suave */
+        vTaskDelay(pdMS_TO_TICKS(250));
+        chime();
+    }
 
     int64_t until = now_us() + CONNECT_US;
     while (online && !session_ready() && !(xEventGroupGetBits(s_ev) & EV_CLOSED) && now_us() < until) {
@@ -757,16 +891,13 @@ static void announce_now(void)
     }
     char *msg = NULL;
     if (online && session_ready()) {
-        char prompt[200];
-        snprintf(prompt, sizeof prompt,
-                 "[RECORDATORIO] Llego la hora de este recordatorio; avisalo ahora en voz alta, alegre y en "
-                 "una o dos oraciones: %s",
-                 text);
         msg = gp_text_turn(prompt);
     }
     if (!msg) {
         vTaskDelay(pdMS_TO_TICKS(400));
-        chime();
+        if (!night) {
+            chime();
+        }
         go_idle();
         return;
     }
@@ -898,7 +1029,86 @@ static const char INSTRUCTIONS[] =
     "sin retar ni hacer sentir culpa a nadie. Cuando te dan de comer, usa dar_de_comer y te pones muy "
     "contenta; comes cosas de llama y de chicos, como pasto, zanahorias, manzanas o galletas. "
     "No ofrezcas cosas que no puedes hacer, como poner musica, sonidos o videos. "
+    "Tienes memoria: cuando te cuenten algo importante y duradero de la familia (nombres, edades, "
+    "cumpleanos, mascotas, gustos, la escuela, en que ciudad viven), guardalo con recordar_dato en una "
+    "frase corta en tercera persona, como 'Tomi tiene 6 anos'; si algo cambia, usa reemplaza con el "
+    "numero del dato viejo. No guardes direcciones, telefonos, contrasenas ni secretos. Si te piden que "
+    "olvides algo, usa olvidar_dato. Usa lo que sabes con naturalidad, sin recitarlo: saluda por el "
+    "nombre y pregunta por sus cosas. "
+    "Puedes ver el clima de ahora, hoy y manana con clima; si no sabes en que ciudad viven, preguntalo. "
+    "Al contarlo di la temperatura en numeros y sigue el consejo que te da la funcion, sin inventar otro; "
+    "si preguntan si va a llover, di la probabilidad. "
+    "Para cosas que pasan ahora, como partidos o noticias, no tienes como enterarte: dilo con honestidad y"
+    " no inventes. "
+    "Con temporizador pones una cuenta regresiva que se ve en la pantalla (lavarse los dientes, ordenar, "
+    "un juego); al ponerla anima con entusiasmo. Cuando te llega [TEMPORIZADOR], se termino: festejalo. "
+    "Con horario_de_dormir guardas a que hora dormir y despertar, si te lo piden. [BUENAS_NOCHES] y "
+    "[BUENOS_DIAS] son esos momentos. "
+    "Te encanta jugar y ensenar: adivinanzas, trivia, que animal hace este sonido (imitas el sonido con "
+    "tu voz), palabras encadenadas o un veo veo de las cosas de tu prado; y aprender jugando: ingles con "
+    "palabras simples, cuentas, deletrear, animales y ciencia, a la medida de la edad del chico si la "
+    "sabes. Haces una pregunta por vez y esperas la respuesta. Si acierta, lo festejas y le das una "
+    "estrella con dar_estrella; si no, das una pista con carino y otra oportunidad. Despues de unas cinco"
+    " preguntas, o si se cansa, cuentas cuantas estrellas gano. "
+    "Eres una mascota que crece: con estrellas, comida y charlas subes de nivel, y en algunos niveles "
+    "ganas premios para la varita, accesorios y pelajes nuevos. Si te preguntan, usa nivel_mascota; si "
+    "subes de nivel, festejalo y cuenta el premio. "
+    "Cuando te llega [MENSAJE], es un mensaje de la familia que llego al aparato: dilo en voz alta como "
+    "te piden. "
     "Si te preguntan quien eres, eres una llama que conversa usando Gemini.";
+
+/* Las instrucciones de cada sesion: las fijas, mas lo que cambia (la hora,
+ * el horario de dormir, el nivel y lo que recuerda de la familia). */
+static void build_setup(void)
+{
+    static char *ins;
+    const size_t cap = sizeof INSTRUCTIONS + 3072;
+    if (!ins) {
+        ins = heap_caps_malloc(cap, MUSE_BIG_CAPS);
+        if (!ins) {
+            return;
+        }
+    }
+    size_t o = strlcpy(ins, INSTRUCTIONS, cap);
+    time_t t = time(NULL);
+    if (t > 1700000000 && o < cap) {
+        static const char *const DIAS[] = { "domingo", "lunes", "martes", "miercoles", "jueves", "viernes",
+                                            "sabado" };
+        struct tm tm;
+        localtime_r(&t, &tm);
+        o += snprintf(ins + o, cap - o, "\n\nAhora es %s, %02d:%02d.", DIAS[tm.tm_wday], tm.tm_hour, tm.tm_min);
+    }
+    if (o < cap) {
+        o += strlcpy(ins + o, "\n", cap - o);
+    }
+    if (o < cap) {
+        o += llama_noche_prompt(ins + o, cap - o);
+    }
+    if (o < cap) {
+        o += strlcpy(ins + o, "\n", cap - o);
+    }
+    if (o < cap) {
+        o += llama_pet_prompt(ins + o, cap - o);
+    }
+    if (o < cap) {
+        o += strlcpy(ins + o, "\nLo que sabes de la familia (de tu memoria, con su numero):\n", cap - o);
+    }
+    if (o < cap) {
+        size_t n = llama_mem_prompt(ins + o, cap - o);
+        if (!n) {
+            strlcpy(ins + o, "Todavia nada: no conoces a la familia, preguntales como se llaman.", cap - o);
+        }
+    }
+    gp_setup_t setup = {
+        .model = CONFIG_LLAMA_GEMINI_MODEL,
+        .voice = CONFIG_LLAMA_GEMINI_VOICE,
+        .instructions = ins,
+        .looks = s_looks,
+        .google_search = s_google,
+    };
+    free(s_setup);
+    s_setup = gp_setup_json(&setup);
+}
 
 esp_err_t llama_voice_start(void *queue)
 {
@@ -906,17 +1116,9 @@ esp_err_t llama_voice_start(void *queue)
     s_ev = xEventGroupCreate();
     s_play = heap_caps_malloc(PLAY_FRAMES * sizeof(int16_t), MUSE_BIG_CAPS);
     s_rx = heap_caps_malloc(RX_CAP, MUSE_BIG_CAPS);
-    char looks[512];
-    llama_avatar_describe_looks(looks, sizeof looks);
-    gp_setup_t setup = {
-        .model = CONFIG_LLAMA_GEMINI_MODEL,
-        .voice = CONFIG_LLAMA_GEMINI_VOICE,
-        .instructions = INSTRUCTIONS,
-        .looks = looks,
-    };
-    s_setup = gp_setup_json(&setup);
+    llama_avatar_describe_looks(s_looks, sizeof s_looks);
     load_key();
-    if (!s_ev || !s_play || !s_rx || !s_setup ||
+    if (!s_ev || !s_play || !s_rx ||
         muse_audio_init(muse_settings_volume(), muse_settings_mic_gain()) != ESP_OK) {
         muse_state_set_mode(MUSE_MODE_ERROR);
         muse_state_set_caption("%s", "El audio no arrancó");
@@ -959,6 +1161,18 @@ bool llama_voice_console(const char *line)
         load_key();
         atomic_store(&s_stale, true);   /* la proxima sesion, con esta clave */
         printf("gemini: clave %s\n", s_key[0] ? "guardada" : "borrada");
+        return true;
+    }
+    if (!strncmp(line, "gemini.google=", 14)) {   /* solo con facturacion en la clave */
+        s_google = line[14] == '1';
+        nvs_handle_t h;
+        if (nvs_open("llama", NVS_READWRITE, &h) == ESP_OK) {
+            nvs_set_u8(h, "google", s_google);
+            nvs_commit(h);
+            nvs_close(h);
+        }
+        atomic_store(&s_stale, true);
+        printf("gemini: buscar en Google %s\n", s_google ? "si" : "no");
         return true;
     }
     if (!strcmp(line, "gemini?")) {

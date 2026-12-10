@@ -176,6 +176,7 @@ cJSON *llama_animo_tool(const char *name, const cJSON *args)
         }
         update(false);
         muse_state_make_happy();
+        llama_pet_xp(5, LLAMA_XP_COMIDA);
         cJSON_AddBoolToObject(r, "ok", 1);
         cJSON_AddStringToObject(r, "comio", cJSON_IsString(c) ? c->valuestring : "algo rico");
         cJSON_AddStringToObject(r, "animo", mood_name(s_mood));

@@ -111,6 +111,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         llama_ota_net(false);
+        llama_msg_net(false);
         const wifi_event_sta_disconnected_t *d = data;
         if (!s_want) {
             return;
@@ -183,6 +184,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
         ESP_LOGI(TAG, "Wi-Fi conectado: " IPSTR, IP2STR(&e->ip_info.ip));
         start_sntp();
         llama_ota_net(true);
+        llama_msg_net(true);
     }
 }
 
@@ -336,6 +338,11 @@ static bool console_line(const char *line)
     if (llama_ota_console(line)) return true;
     if (llama_rec_console(line)) return true;
     if (llama_animo_console(line)) return true;
+    if (llama_mem_console(line)) return true;
+    if (llama_timer_console(line)) return true;
+    if (llama_noche_console(line)) return true;
+    if (llama_pet_console(line)) return true;
+    if (llama_msg_console(line)) return true;
     return llama_voice_console(line);
 }
 
@@ -351,6 +358,11 @@ static void boot_task(void *arg)
     llama_ota_start();
     llama_rec_start();
     llama_animo_start();
+    llama_mem_start();
+    llama_timer_start();
+    llama_noche_start();
+    llama_pet_start();
+    llama_msg_start();
     ESP_LOGI(TAG, "listo. Wi-Fi en Ajustes, clave con >gemini.key=...");
     vTaskDelete(NULL);
 }

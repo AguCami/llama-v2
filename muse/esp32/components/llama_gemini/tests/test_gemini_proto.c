@@ -89,9 +89,18 @@ static void test_setup(const char *dump)
     cJSON *aad = cJSON_GetObjectItem(cJSON_GetObjectItem(setup, "realtimeInputConfig"), "automaticActivityDetection");
     CHECK(cJSON_IsTrue(cJSON_GetObjectItem(aad, "disabled")));
     cJSON *decls = cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(setup, "tools"), 0), "functionDeclarations");
-    CHECK(cJSON_GetArraySize(decls) == 4);
+    CHECK(cJSON_GetArraySize(decls) == 19);
+    CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(setup, "tools")) == 1);   /* sin Google */
     CHECK(strstr(cJSON_GetObjectItem(cJSON_GetArrayItem(decls, 0), "description")->valuestring, "0: caramelo"));
     CHECK(cJSON_GetObjectItem(setup, "outputAudioTranscription") != NULL);
+    s.google_search = true;
+    char *js2 = gp_setup_json(&s);
+    cJSON *j2 = cJSON_Parse(js2);
+    cJSON *tools2 = cJSON_GetObjectItem(cJSON_GetObjectItem(j2, "setup"), "tools");
+    CHECK(cJSON_GetArraySize(tools2) == 2);
+    CHECK(cJSON_GetObjectItem(cJSON_GetArrayItem(tools2, 1), "googleSearch") != NULL);
+    cJSON_Delete(j2);
+    free(js2);
     if (dump) {
         FILE *f = fopen(dump, "w");
         fputs(js, f);

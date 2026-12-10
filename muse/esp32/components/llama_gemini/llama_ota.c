@@ -339,4 +339,5 @@ void muse_settings_about_extra(lv_obj_t *list)
     lv_obj_add_event_cb(s_ui_label, ui_gone, LV_EVENT_DELETE, NULL);
     if (!s_ui_timer) s_ui_timer = lv_timer_create(ui_tick, 500, NULL);
     ui_tick(NULL);
+    llama_msg_about(list);
 }

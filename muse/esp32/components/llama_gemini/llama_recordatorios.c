@@ -218,7 +218,7 @@ static void rec_task(void *arg)
         xSemaphoreGive(s_lock);
         if (text[0]) {
             ESP_LOGI(TAG, "suena: %s", text);
-            llama_voice_announce(text);
+            llama_voice_announce(LLAMA_ANN_RECORDATORIO, text);
         }
     }
 }
@@ -250,7 +250,7 @@ bool llama_rec_console(const char *line)
         return true;
     }
     if (!strncmp(line, "rec.test=", 9)) {   /* suena ya, para probar */
-        llama_voice_announce(line + 9);
+        llama_voice_announce(LLAMA_ANN_RECORDATORIO, line + 9);
         return true;
     }
     return false;

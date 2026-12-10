@@ -138,6 +138,37 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
   dándole de comer por voz (`dar_de_comer`) o con mimos (tocarla, hablarle).
   Gemini lo sabe con `estado_animo` y lo cuenta con ternura, sin culpar a
   nadie. Consola: `>animo?` y `>animo=hambre|triste|feliz|auto` para probar.
+- **Memoria** (`llama_memoria.c`): lo importante que le cuentan de la familia
+  (nombres, edades, mascotas, gustos, la ciudad) lo guarda con
+  `recordar_dato` (hasta 16 datos, en NVS) y va en las instrucciones de cada
+  charla, así al otro día saluda por el nombre. `olvidar_dato` borra.
+  Consola: `>mem?`, `>mem.borrar`.
+- **Clima** (`llama_clima.c`): de Open-Meteo (gratis, sin clave). El consejo
+  de ropa y paraguas lo calcula la placa con los números, no Gemini.
+  Google Search adentro de Gemini Live necesita facturación en la clave; si
+  la tiene, `>gemini.google=1` lo prende.
+- **Temporizador** (`llama_temporizador.c`): "dos minutos para lavarme los
+  dientes": cuenta regresiva abajo, frases de ánimo y saltitos; al terminar,
+  campanita y festejo. Consola: `>timer=segundos,motivo`, `>timer?`.
+- **Buenos días y buenas noches** (`llama_noche.c`): con `horario_de_dormir`
+  a la hora de dormir dice buenas noches y apaga la pantalla; hasta la hora
+  de despertar no conversa ("Shh..."). A la mañana saluda con el día, los
+  recordatorios y el clima. Consola: `>noche?`, `>noche=21:00-07:30`,
+  `>noche=no`, `>noche.test=dormir|despertar`.
+- **Juegos y aprender**: adivinanzas, trivia, sonidos de animales, palabras
+  encadenadas, inglés, cuentas. Al acertar, `dar_estrella` (estrellitas
+  alrededor de la llama).
+- **Mascota que crece** (`llama_mascota.c`): charlas (2), comida (5),
+  estrellas (10) y temporizadores (5) suman puntos, con tope por día. Los
+  niveles 2 a 6 traen premios en la varita (estrella, pelaje dorado,
+  corazón, pelaje galaxia, aureola); los que faltan se ven apagados con su
+  nivel. El nivel está arriba a la izquierda del menú de nubes. Consola:
+  `>mascota?`, `>mascota.xp=N`.
+- **Mensajes de la familia** (`llama_mensajes.c`): por ntfy.sh. Cada llama
+  tiene un tema al azar; en Ajustes › Más › Acerca de está con un código QR.
+  Lo que se publica ahí (con la app ntfy o desde el navegador; el título es
+  quién lo manda) la llama lo dice en voz alta. De noche espera a la mañana.
+  Consola: `>msg?`, `>msg.nuevo` (otro tema), `>msg.test=texto`.
 - **Pantalla en español y con los colores de la llama** (parche `0008`):
   `CONFIG_MUSE_UI_LANG_ES` traduce estados, avisos, el menú y las páginas de
   Ajustes a español neutro; las fuentes `fonts/muse_font_es_*.c` (Montserrat
@@ -169,8 +200,8 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
     cd esp32/components/llama_gemini/tests && cc -I.. -I<cJSON> test_gemini_proto.c ../gemini_proto.c <cJSON>/cJSON.c -lm -o t && ./t
     ```
 
-- **Qué no hace:** no funciona sin internet, y no tiene la memoria de una
-  cuenta de Meta. Recuerda la charla mientras la sesión está abierta.
+- **Qué no hace:** no funciona sin internet. De la charla recuerda lo que
+  guardó con `recordar_dato`; el resto, mientras la sesión está abierta.
 
 ## Hardware y de dónde salió cada dato
 

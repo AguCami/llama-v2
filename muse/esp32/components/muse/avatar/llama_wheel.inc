@@ -78,6 +78,7 @@ static lv_obj_t *wheel_sprite(lv_obj_t *parent, const char *rows, int w, int h, 
 
 static lv_obj_t *s_wbtn, *s_wov, *s_wtab[3];
 static lv_obj_t *s_witem[LLAMA_NSKINS > LLAMA_NACCS ? LLAMA_NSKINS : LLAMA_NACCS];
+static lv_obj_t *s_wlock[LLAMA_NSKINS > LLAMA_NACCS ? LLAMA_NSKINS : LLAMA_NACCS];   /* "Nv3" */
 static int s_wcat;          /* 0: pelaje, 1: accesorios, 2: cual llama */
 #define WHEEL_NMODELS 2
 
@@ -118,6 +119,17 @@ static lv_obj_t *wheel_model_thumb(lv_obj_t *parent, int model)
     return cv;
 }
 
+/* El nivel de mascota que pide esa opcion (0: siempre esta). */
+static int wheel_item_level(int i)
+{
+    return s_wcat == 2 ? 0 : s_wcat ? LLAMA_ACCS[i].nivel : LLAMA_SKINS[i].nivel;
+}
+
+static bool wheel_locked(int i)
+{
+    return wheel_item_level(i) > pet_level();
+}
+
 static void wheel_style(void)
 {
     for (int c = 0; c < 3; c++) {
@@ -136,12 +148,22 @@ static void wheel_style(void)
         }
         int d = (on ? WHEEL_ITEM + 4 : WHEEL_ITEM) + (s_wcat == 2 ? 14 : 0);
         lv_obj_set_size(o, d, d);
+        if (wheel_locked(i)) {   /* premio que falta ganar: apagado, con su nivel */
+            lv_obj_set_style_opa(o, LV_OPA_40, 0);
+            lv_obj_set_style_border_color(o, lv_color_hex(0x5c4232), 0);
+        }
     }
 }
 
 static void wheel_item_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (wheel_locked(i)) {
+        char t[48];
+        snprintf(t, sizeof t, "Se gana en el nivel %d", wheel_item_level(i));
+        muse_state_set_hint(t);
+        return;
+    }
     if (s_wcat == 2) {
         s_model = i;
     } else if (s_wcat) {
@@ -169,6 +191,10 @@ static void wheel_fill(void)
         if (s_witem[i]) {
             lv_obj_delete(s_witem[i]);
             s_witem[i] = NULL;
+        }
+        if (s_wlock[i]) {
+            lv_obj_delete(s_wlock[i]);
+            s_wlock[i] = NULL;
         }
     }
     int n = s_wcat == 2 ? WHEEL_NMODELS : s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
@@ -209,6 +235,19 @@ static void wheel_fill(void)
         } else {
             lv_obj_set_style_bg_color(o, lv_color_hex(LLAMA_SKINS[i].wool), 0);
         }
+        if (wheel_locked(i)) {
+            lv_obj_t *lk = lv_label_create(s_wov);
+            lv_obj_set_style_text_font(lk, &lv_font_unscii_8, 0);
+            lv_obj_set_style_text_color(lk, lv_color_hex(0xffd23f), 0);
+            lv_obj_set_style_bg_color(lk, lv_color_hex(0x2a1c15), 0);
+            lv_obj_set_style_bg_opa(lk, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(lk, 4, 0);
+            lv_obj_set_style_pad_hor(lk, 2, 0);
+            lv_label_set_text_fmt(lk, "Nv%d", wheel_item_level(i));
+            lv_obj_align_to(lk, o, LV_ALIGN_BOTTOM_MID, 0, 6);
+            lv_obj_remove_flag(lk, LV_OBJ_FLAG_CLICKABLE);
+            s_wlock[i] = lk;
+        }
         s_witem[i] = o;
     }
     wheel_style();
@@ -220,6 +259,7 @@ static void wheel_close(void)
         lv_obj_delete(s_wov);
         s_wov = NULL;
         memset(s_witem, 0, sizeof s_witem);
+        memset(s_wlock, 0, sizeof s_wlock);
     }
 }
 

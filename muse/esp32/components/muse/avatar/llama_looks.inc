@@ -15,16 +15,19 @@
 typedef struct {
     const char *name;
     uint32_t wool;
+    uint8_t nivel;      /* premio de la mascota: se gana en ese nivel (0: siempre esta) */
 } llama_skin_t;
 
 static const llama_skin_t LLAMA_SKINS[] = {
-    { "caramelo", 0xd58a45 },
-    { "nieve", 0xf2ebe0 },
-    { "chocolate", 0x7d4b2c },
-    { "plata", 0xb6b9c6 },
-    { "rosa", 0xf2a3bf },
-    { "menta", 0x92d9c2 },
-    { "lavanda", 0xbda2ea },
+    { "caramelo", 0xd58a45, 0 },
+    { "nieve", 0xf2ebe0, 0 },
+    { "chocolate", 0x7d4b2c, 0 },
+    { "plata", 0xb6b9c6, 0 },
+    { "rosa", 0xf2a3bf, 0 },
+    { "menta", 0x92d9c2, 0 },
+    { "lavanda", 0xbda2ea, 0 },
+    { "dorado", 0xf2c14e, 3 },
+    { "galaxia", 0x6b6fd8, 5 },
 };
 #define LLAMA_NSKINS ((int)(sizeof LLAMA_SKINS / sizeof LLAMA_SKINS[0]))
 
@@ -65,6 +68,9 @@ enum {
     ACC_FLOR = 1u << 3,
     ACC_ANTEOJOS = 1u << 4,
     ACC_BUFANDA = 1u << 5,
+    ACC_ESTRELLA = 1u << 6,
+    ACC_CORAZON = 1u << 7,
+    ACC_AUREOLA = 1u << 8,
 };
 enum { FRAME_CABEZA, FRAME_CARA };
 
@@ -75,6 +81,7 @@ typedef struct {
     int8_t x, y;
     uint8_t w, h;
     const char *rows;
+    uint8_t nivel;      /* premio de la mascota: se gana en ese nivel (0: siempre esta) */
 } llama_acc_t;
 
 static const llama_acc_t LLAMA_ACCS[] = {
@@ -88,38 +95,73 @@ static const llama_acc_t LLAMA_ACCS[] = {
       ".kttck."
       ".kccyk."
       "kttyttk"
-      "kkkkkkk" },
+      "kkkkkkk", 0 },
     /* Corona. */
     { "corona", ACC_CORONA, FRAME_CABEZA, 28, 3, 9, 5,
       "y...y...y"
       "yy.yyy.yy"
       "yyyyyyyyy"
       "yrybybyry"
-      "ooooooooo" },
+      "ooooooooo", 0 },
     /* Mono en la oreja derecha. */
     { "lazo", ACC_MONO, FRAME_CABEZA, 40, 8, 7, 4,
       "kk...kk"
       "kPpkpPk"
       "kppkppk"
-      "kk...kk" },
+      "kk...kk", 0 },
     /* Flor en la oreja izquierda. */
     { "flor", ACC_FLOR, FRAME_CABEZA, 17, 8, 5, 5,
       ".p.p."
       "ppypp"
       ".yoy."
       "ppypp"
-      ".p.p." },
+      ".p.p.", 0 },
     /* Anteojos de sol, sobre los dos ojos. */
     { "anteojos", ACC_ANTEOJOS, FRAME_CARA, 21, 18, 23, 5,
       "..kkkkkkk.....kkkkkkk.."
       "kkkdsdddkkkkkkkdsdddkkk"
       "..ksddddk.....ksddddk.."
       "..kdddddk.....kdddddk.."
-      "...kkkkk.......kkkkk..." },
+      "...kkkkk.......kkkkk...", 0 },
     /* Bufanda a rayas, dibujada por codigo. */
-    { "bufanda", ACC_BUFANDA, FRAME_CABEZA, 0, 0, 0, 0, NULL },
+    { "bufanda", ACC_BUFANDA, FRAME_CABEZA, 0, 0, 0, 0, NULL, 0 },
+    /* Premios de la mascota (llama_mascota.c). */
+    /* Estrella, como hebilla arriba a la derecha. */
+    { "estrella", ACC_ESTRELLA, FRAME_CABEZA, 35, 4, 7, 7,
+      "...k..."
+      "..kyk.."
+      "kkkyykk"
+      "kyyywyk"
+      ".kyyyk."
+      "kyykyyk"
+      "kk...kk", 2 },
+    /* Corazon en la oreja izquierda. */
+    { "corazon", ACC_CORAZON, FRAME_CABEZA, 17, 8, 7, 6,
+      ".kk.kk."
+      "kpPkppk"
+      "kpPppqk"
+      ".kpppk."
+      "..kqk.."
+      "...k...", 4 },
+    /* Aureola que flota arriba de la cabeza. */
+    { "aureola", ACC_AUREOLA, FRAME_CABEZA, 26, 1, 13, 3,
+      "..yyyyyyyyy.."
+      "yyw.......wyy"
+      "..yyyyyyyyy..", 6 },
 };
 #define LLAMA_NACCS ((int)(sizeof LLAMA_ACCS / sizeof LLAMA_ACCS[0]))
+
+/* Lo que se gana en cada nivel, para que la llama lo cuente. */
+static const struct {
+    uint8_t nivel;
+    const char *premio;
+} LLAMA_PREMIOS[] = {
+    { 2, "una estrella para la cabeza" },
+    { 3, "el pelaje dorado" },
+    { 4, "un corazon para la oreja" },
+    { 5, "el pelaje galaxia" },
+    { 6, "una aureola brillante" },
+};
 
 /* ---- looks: lo que recorre el triple toque --------------------------------
  * Pelaje (indice en LLAMA_SKINS) y accesorios (suma de ACC_*). */

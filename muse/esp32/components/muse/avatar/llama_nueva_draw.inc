@@ -238,6 +238,9 @@ static const struct {
     { ACC_CORONA, 28, 8 },
     { ACC_MONO, 42, 16 },
     { ACC_FLOR, 16, 16 },
+    { ACC_ESTRELLA, 37, 7 },
+    { ACC_CORAZON, 15, 16 },
+    { ACC_AUREOLA, 26, 8 },
 };
 
 #include "llama_nueva_partes.inc"

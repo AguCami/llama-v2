@@ -14,9 +14,13 @@
 #if defined(__APPLE__)
 extern bool llama_avatar_head(uint32_t *argb, int max_w, int max_h, int *w, int *h) __attribute__((weak_import));
 extern void llama_avatar_open_wheel(void) __attribute__((weak_import));
+extern int llama_pet_level(void) __attribute__((weak_import));
+extern void llama_pet_progress(int *have, int *need) __attribute__((weak_import));
 #else
 extern bool llama_avatar_head(uint32_t *argb, int max_w, int max_h, int *w, int *h) __attribute__((weak));
 extern void llama_avatar_open_wheel(void) __attribute__((weak));
+extern int llama_pet_level(void) __attribute__((weak));
+extern void llama_pet_progress(int *have, int *need) __attribute__((weak));
 #endif
 
 #define NUBE_CX 120
@@ -29,6 +33,7 @@ extern void llama_avatar_open_wheel(void) __attribute__((weak));
 #define NUBE_TEXT 0x5a3a2a
 
 static lv_obj_t *s_nubes, *s_head, *s_head_canvas;
+static lv_obj_t *s_badge_label, *s_badge_bar;   /* el nivel de la mascota, arriba a la izquierda */
 static uint32_t s_head_px[HEAD_W * HEAD_H];
 
 /* ---- los iconitos, en pixeles de 12x12 dibujados al doble ---- */
@@ -268,8 +273,11 @@ static uint32_t s_nube_icon_px[sizeof(NUBES) / sizeof(NUBES[0])][24 * 24];
 
 /* ---- la llama del medio ---- */
 
+static void nubes_badge_refresh(void);
+
 static void nubes_head_refresh(void)
 {
+    nubes_badge_refresh();
     int w = 0, h = 0;
     if (!s_head_canvas || !llama_avatar_head || !llama_avatar_head(s_head_px, HEAD_W, HEAD_H, &w, &h)) {
         return;
@@ -344,6 +352,86 @@ static void nubes_star(lv_obj_t *p, int x, int y, int s, uint32_t rgb, int ms)
         lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
         lv_anim_start(&a);
     }
+}
+
+/* El nivel de la mascota (llama_mascota.c): "Nv 3" con una estrellita y una
+ * barrita de lo que falta para el siguiente. */
+static const char BADGE_STAR[] = "...y..."
+                                 "..yyy.."
+                                 "yyyyyyy"
+                                 ".yyyyy."
+                                 "..yyy.."
+                                 ".yy.yy."
+                                 "yy...yy";
+static uint32_t s_badge_star_px[7 * 7 * 4];
+
+static void nubes_badge_refresh(void)
+{
+    if (!s_badge_label) {
+        return;
+    }
+    int level = llama_pet_level ? llama_pet_level() : 1, have = 0, need = 0;
+#ifndef ESP_PLATFORM
+    const char *e = getenv("LLAMA_NIVEL");
+    if (!llama_pet_level && e) {
+        level = atoi(e);
+        have = 2, need = 5;
+    }
+#endif
+    if (llama_pet_progress) {
+        llama_pet_progress(&have, &need);
+    }
+    lv_label_set_text_fmt(s_badge_label, "Nv %d", level);
+    lv_bar_set_value(s_badge_bar, need ? have * 100 / need : 100, LV_ANIM_OFF);
+}
+
+static void nubes_badge(lv_obj_t *p)
+{
+    lv_obj_t *b = lv_obj_create(p);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, LV_SIZE_CONTENT, 22);
+    lv_obj_set_style_pad_left(b, 6, 0);
+    lv_obj_set_style_pad_right(b, 9, 0);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(0x5e3f2f), 0);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(b, 4, 0);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(b, LV_ALIGN_TOP_LEFT, 6, 6);
+
+    lv_obj_t *cv = lv_canvas_create(b);
+    lv_canvas_set_buffer(cv, s_badge_star_px, 14, 14, LV_COLOR_FORMAT_ARGB8888);
+    lv_canvas_fill_bg(cv, lv_color_black(), LV_OPA_TRANSP);
+    for (int y = 0; y < 7; y++) {
+        for (int x = 0; x < 7; x++) {
+            if (BADGE_STAR[y * 7 + x] != '.') {
+                for (int j = 0; j < 4; j++) {
+                    lv_canvas_set_px(cv, x * 2 + (j & 1), y * 2 + (j >> 1), lv_color_hex(0xffd23f), LV_OPA_COVER);
+                }
+            }
+        }
+    }
+    lv_obj_remove_flag(cv, LV_OBJ_FLAG_CLICKABLE);
+
+    s_badge_label = lv_label_create(b);
+    lv_obj_set_style_text_font(s_badge_label, muse_lang_montserrat(&lv_font_montserrat_14), 0);
+    lv_obj_set_style_text_color(s_badge_label, lv_color_hex(0xfff4e6), 0);
+
+    s_badge_bar = lv_bar_create(p);
+    lv_obj_remove_style_all(s_badge_bar);
+    lv_obj_set_size(s_badge_bar, 44, 4);
+    lv_obj_set_style_radius(s_badge_bar, 2, 0);
+    lv_obj_set_style_radius(s_badge_bar, 2, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(s_badge_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(s_badge_bar, lv_color_hex(0x4a3329), 0);
+    lv_obj_set_style_bg_opa(s_badge_bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_badge_bar, lv_color_hex(0xffd23f), LV_PART_INDICATOR);
+    lv_bar_set_range(s_badge_bar, 0, 100);
+    lv_obj_align_to(s_badge_bar, b, LV_ALIGN_OUT_BOTTOM_MID, 0, 3);
+    lv_obj_remove_flag(s_badge_bar, LV_OBJ_FLAG_CLICKABLE);
+    nubes_badge_refresh();
 }
 
 static void nubes_build(lv_obj_t *home)
@@ -431,6 +519,7 @@ static void nubes_build(lv_obj_t *home)
     lv_obj_set_style_text_color(ml, lv_color_hex(0xfff4e6), 0);
     lv_obj_center(ml);
     nubes_head_refresh();
+    nubes_badge(p);
 
     for (size_t i = 0; i < sizeof(NUBES) / sizeof(NUBES[0]); i++) {
         nube_make(p, &NUBES[i], s_nube_icon_px[i]);
