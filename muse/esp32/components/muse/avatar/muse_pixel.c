@@ -40,6 +40,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
+#else
+#define LLAMA_PSRAM
+#endif
 #include "muse_state.h"
 #include "llama_looks.inc"
 #include "llama_nueva.inc"
@@ -197,8 +204,8 @@ static struct {
 
 /* La grilla dibujada, que lee muse_pixel_scale (puede correr en dos hilos de
  * dibujo a la vez: solo lee). */
-static uint8_t s_grid[G * G];
-static uint8_t s_mask[G * G];
+LLAMA_PSRAM static uint8_t s_grid[G * G];
+LLAMA_PSRAM static uint8_t s_mask[G * G];
 
 /* ---- colores -------------------------------------------------------------- */
 

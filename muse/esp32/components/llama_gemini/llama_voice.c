@@ -38,6 +38,13 @@
 #include "nvs.h"
 #include "sdkconfig.h"
 
+/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
+#else
+#define LLAMA_PSRAM
+#endif
 #include "gemini_proto.h"
 #include "llama_priv.h"
 #include "muse_audio.h"
@@ -98,7 +105,7 @@ static atomic_bool s_drop;              /* se interrumpio: descartar lo que siga
 static atomic_bool s_turn_done;
 static atomic_llong s_last_audio;
 static gp_resampler_t s_rs;
-static int16_t s_rs_out[4096];
+LLAMA_PSRAM static int16_t s_rs_out[4096];
 
 /* Subtitulos de la respuesta. */
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
@@ -551,7 +558,11 @@ static bool session_try(void)
         ESP_LOGE(TAG, "websocket start fallo (RAM interna %u)",
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
         session_close();
-        s_begin_why = "\n(no pude arrancar la conexion)";
+        static char why[64];
+        snprintf(why, sizeof why, "\n(no pude arrancar la conexion, RAM %uK/%uK)",
+                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+        s_begin_why = why;
         return false;
     }
     return true;
@@ -666,7 +677,7 @@ static void talk(const muse_input_event_t *down)
     size_t npre = 0;         /* guardado, sin mandar todavia */
     size_t nsend = 0;        /* en msg_pcm, esperando completar 100 ms */
     static int16_t chunk[CHUNK];
-    static int16_t batch[SEND_FRAMES];
+    LLAMA_PSRAM static int16_t batch[SEND_FRAMES];
     bool started = false;    /* ya se mando activityStart */
     bool listening = false;  /* paso el tiempo de un toque */
     bool released = false;
@@ -846,7 +857,7 @@ static void ann_texts(const ann_t *a, char *cap, size_t ccap, char *prompt, size
 static void chime(void)
 {
     static const float NOTES[] = { 1046.5f, 1318.5f, 1568.0f, 2093.0f };
-    static int16_t buf[CHUNK];
+    LLAMA_PSRAM static int16_t buf[CHUNK];
     const int note_frames = RATE * 14 / 100;
     const int total = note_frames * 4 + RATE * 3 / 10;
     float ph = 0;

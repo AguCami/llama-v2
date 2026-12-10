@@ -34,7 +34,14 @@ extern void llama_pet_progress(int *have, int *need) __attribute__((weak));
 
 static lv_obj_t *s_nubes, *s_head, *s_head_canvas;
 static lv_obj_t *s_badge_label, *s_badge_bar;   /* el nivel de la mascota, arriba a la izquierda */
-static uint32_t s_head_px[HEAD_W * HEAD_H];
+/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
+#else
+#define LLAMA_PSRAM
+#endif
+LLAMA_PSRAM static uint32_t s_head_px[HEAD_W * HEAD_H];
 
 /* ---- los iconitos, en pixeles de 12x12 dibujados al doble ---- */
 
@@ -269,7 +276,7 @@ static const nube_t NUBES[] = {
     { "Disfraz", ICON_DISFRAZ, 78, 226, go_disfraz },
     { "Dormir", ICON_DORMIR, 162, 226, go_dormir },
 };
-static uint32_t s_nube_icon_px[sizeof(NUBES) / sizeof(NUBES[0])][24 * 24];
+LLAMA_PSRAM static uint32_t s_nube_icon_px[sizeof(NUBES) / sizeof(NUBES[0])][24 * 24];
 
 /* ---- la llama del medio ---- */
 

@@ -29,6 +29,13 @@
 #include "lvgl.h"
 #include "nvs.h"
 
+/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
+#else
+#define LLAMA_PSRAM
+#endif
 #include "llama_priv.h"
 #include "muse_lang.h"
 
@@ -113,7 +120,7 @@ static void handle(char *body)
 static void msg_task(void *arg)
 {
     (void)arg;
-    static char body[4096];
+    LLAMA_PSRAM static char body[4096];
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(POLL_MS));
         if (!s_net || llama_noche_ahora() || llama_voice_busy() || time(NULL) < 1700000000) {

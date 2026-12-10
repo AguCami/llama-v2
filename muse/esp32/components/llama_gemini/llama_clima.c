@@ -20,6 +20,13 @@
 #include "esp_log.h"
 #include "nvs.h"
 
+/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
+#else
+#define LLAMA_PSRAM
+#endif
 #include "llama_priv.h"
 #include "muse_wifi.h"
 
@@ -173,7 +180,7 @@ cJSON *llama_clima_tool(const char *name, const cJSON *args)
         cJSON_AddStringToObject(r, "error", "no se de que lugar: pregunta en que ciudad viven");
         return r;
     }
-    static char buf[6144];
+    LLAMA_PSRAM static char buf[6144];
     double lat, lon;
     char where[96];
     if (!geocode(lugar, buf, sizeof buf, &lat, &lon, where, sizeof where)) {
