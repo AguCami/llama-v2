@@ -111,6 +111,8 @@ static int s_style = LLAMA_STYLE;
 
 static int s_look = 0;
 static int s_model = 1;         /* 0: la llama clasica, 1: la nueva (dibujo de Higgsfield), la de fabrica */
+/* El animo (llama_animo.c): 0 contenta, 1 con hambre, 2 triste. */
+static volatile int s_mood;
 static int s_skin = 0;
 static uint32_t s_accs = 0;
 static float s_look_t = -10;    /* cuando cambio el look, para el destello */
@@ -871,6 +873,11 @@ static void hop(pose_t *p, float ph, float h)
     p->e2 += 0.35f * air;
 }
 
+void llama_avatar_set_mood(int mood)
+{
+    s_mood = mood;
+}
+
 static void animate(const muse_pose_t *mp, muse_mode_t mode, float mt)
 {
     pose_t *p = &f.p;
@@ -892,7 +899,15 @@ static void animate(const muse_pose_t *mp, muse_mode_t mode, float mt)
         /* Cada 4 s, un gesto distinto. */
         int slot = (int)(t / 4.0f);
         float u = (t - slot * 4.0f) / 2.4f;
-        switch (hash2(slot, 11) % 7) {
+        int gesture = hash2(slot, 11) % 7;
+        if (s_mood == 1) {
+            gesture = gesture & 1 ? 4 : 0;   /* con hambre: mastica y mira alrededor */
+        } else if (s_mood == 2) {
+            gesture = gesture % 3 ? -1 : 0;  /* triste: casi quieta, a veces mira */
+        }
+        switch (gesture) {
+        case -1:
+            break;
         case 0: /* mira a un lado y al otro */
             if (u < 1) {
                 float s = u < 0.5f ? hold(u * 2, 0.25f) : -hold(u * 2 - 1, 0.25f);
@@ -938,6 +953,24 @@ static void animate(const muse_pose_t *mp, muse_mode_t mode, float mt)
                 p->mouth = MOUTH_O;
             }
             break;
+        }
+        if (s_mood == 1) {
+            if (p->mouth == MOUTH_SMILE) {
+                p->mouth = MOUTH_FLAT;
+            }
+            p->e1 += 0.2f;
+            p->e2 += 0.2f;
+        } else if (s_mood == 2) {
+            /* triste: ojos a media asta, orejas caidas, boca triste, cabeza gacha */
+            p->eye = p->eye_l = EYE_HALF;
+            p->pupy = 1;
+            p->mouth = MOUTH_SAD;
+            p->e1 += 1.1f;
+            p->e2 += 1.1f;
+            p->hy += 1;
+            p->tilt -= 0.05f;
+            p->tail = 0.1f * sinf(t * 0.6f);
+            p->breath = sinf(t * 1.0f) > 0.5f ? -1 : 0;
         }
         break;
     }

@@ -334,6 +334,8 @@ static bool console_line(const char *line)
         return true;
     }
     if (llama_ota_console(line)) return true;
+    if (llama_rec_console(line)) return true;
+    if (llama_animo_console(line)) return true;
     return llama_voice_console(line);
 }
 
@@ -347,6 +349,8 @@ static void boot_task(void *arg)
      * desde aca (sano a los 30 s, sin chequeo de BLE: no hay). */
     muse_bootguard_arm();
     llama_ota_start();
+    llama_rec_start();
+    llama_animo_start();
     ESP_LOGI(TAG, "listo. Wi-Fi en Ajustes, clave con >gemini.key=...");
     vTaskDelete(NULL);
 }

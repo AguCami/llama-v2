@@ -126,6 +126,18 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
 - **Personalidad:** una llamita que habla español neutro latinoamericano (tutea,
   sin modismos de ningún país), apta para chicos, con respuestas cortas para el
   parlante. Está en `INSTRUCTIONS`, en `llama_voice.c`.
+- **Recordatorios y alarmas por voz** (`llama_recordatorios.c`): "avísame en
+  10 minutos que saque la torta", "despiértame todos los días a las 7". Gemini
+  usa `poner_recordatorio`, `ver_recordatorios` y `borrar_recordatorio`; se
+  guardan en NVS (hasta 8). A la hora, la pantalla se prende, suena una
+  campanita y la llama lo dice con su voz (sin Wi-Fi, solo campanita y texto).
+  Necesitan la hora de internet. Consola: `>rec?` y `>rec.test=texto`.
+- **Ánimo** (`llama_animo.c`): con 8 h sin comer tiene hambre (boca seria,
+  mastica); con 18 h sin que nadie le hable ni la toque, o 24 h sin comer, se
+  pone triste (orejas caídas, ojos a media asta y una lagrimita). Se le pasa
+  dándole de comer por voz (`dar_de_comer`) o con mimos (tocarla, hablarle).
+  Gemini lo sabe con `estado_animo` y lo cuenta con ternura, sin culpar a
+  nadie. Consola: `>animo?` y `>animo=hambre|triste|feliz|auto` para probar.
 - **Pantalla en español y con los colores de la llama** (parche `0008`):
   `CONFIG_MUSE_UI_LANG_ES` traduce estados, avisos, el menú y las páginas de
   Ajustes a español neutro; las fuentes `fonts/muse_font_es_*.c` (Montserrat

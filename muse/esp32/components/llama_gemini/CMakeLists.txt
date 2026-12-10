@@ -2,7 +2,8 @@
 # Sin CONFIG_LLAMA_GEMINI no compila nada.
 set(srcs)
 if(CONFIG_LLAMA_GEMINI)
-    list(APPEND srcs "llama_gemini.c" "llama_voice.c" "gemini_proto.c" "llama_ota.c")
+    list(APPEND srcs "llama_gemini.c" "llama_voice.c" "gemini_proto.c" "llama_ota.c"
+         "llama_recordatorios.c" "llama_animo.c")
 endif()
 
 idf_component_register(

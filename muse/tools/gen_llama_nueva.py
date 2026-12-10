@@ -62,10 +62,13 @@ def main():
             rows[FEET - TALL + 1 + cy][x0 + cx] = nearest(c.most_common(1)[0][0])
     with open(OUT, 'w') as o:
         o.write('/* La llama nueva: generado por muse/tools/gen_llama_nueva.py, no editar a mano. */\n\n')
-        o.write('static const char NUEVA_CHARS[] = "%s";\n' % ''.join(PAL))
-        o.write('static const uint32_t NUEVA_RGB[] = { %s };\n' % ', '.join('0x%06x' % PAL[k][0] for k in PAL))
-        o.write('static const bool NUEVA_TINT[] = { %s };\n' % ', '.join('true' if PAL[k][1] else 'false' for k in PAL))
-        o.write('#define NUEVA_NCOLORS %d\n\n' % len(PAL))
+        # Ademas de los del dibujo, colores que solo usa el codigo: la lagrima (n).
+        extra = {'n': (0x7cc8ff, False)}
+        allp = {**PAL, **extra}
+        o.write('static const char NUEVA_CHARS[] = "%s";\n' % ''.join(allp))
+        o.write('static const uint32_t NUEVA_RGB[] = { %s };\n' % ', '.join('0x%06x' % allp[k][0] for k in allp))
+        o.write('static const bool NUEVA_TINT[] = { %s };\n' % ', '.join('true' if allp[k][1] else 'false' for k in allp))
+        o.write('#define NUEVA_NCOLORS %d   /* la ultima (n): la lagrima */\n\n' % len(allp))
         o.write('#define NUEVA_STRIDE 65\n')
         o.write('static const char NUEVA_ROWS[64][NUEVA_STRIDE] = {\n')
         for r in rows:

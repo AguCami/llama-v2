@@ -40,6 +40,10 @@ size_t gp_audio_msg_cap(size_t frames);
 extern const char GP_ACTIVITY_START[];
 extern const char GP_ACTIVITY_END[];
 
+/* Un turno de texto (clientContent): para que la llama hable sola, como un
+ * recordatorio. Hay que liberarlo con free(). */
+char *gp_text_turn(const char *text);
+
 /* La respuesta a una funcion que pidio el modelo; se queda con response.
  * Hay que liberarla con free(). */
 char *gp_tool_response(const char *id, const char *name, cJSON *response);

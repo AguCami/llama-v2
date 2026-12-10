@@ -24,3 +24,21 @@ const char *llama_ota_status(void);
 void llama_avatar_set_look(int look);
 int llama_avatar_look(void);
 size_t llama_avatar_describe_looks(char *out, size_t cap);
+void llama_avatar_set_mood(int mood);
+
+/* Que la llama avise algo en voz alta, sin que nadie apriete (llama_voice.c). */
+void llama_voice_announce(const char *text);
+
+/* Recordatorios y alarmas (llama_recordatorios.c). */
+struct cJSON;
+void llama_rec_start(void);
+bool llama_rec_console(const char *line);
+/* NULL si la funcion no es de recordatorios. */
+struct cJSON *llama_rec_tool(const char *name, const struct cJSON *args);
+
+/* El animo: hambre y mimos (llama_animo.c). */
+enum { LLAMA_MOOD_FELIZ = 0, LLAMA_MOOD_HAMBRE = 1, LLAMA_MOOD_TRISTE = 2 };
+void llama_animo_start(void);
+void llama_animo_attention(void);
+bool llama_animo_console(const char *line);
+struct cJSON *llama_animo_tool(const char *name, const struct cJSON *args);

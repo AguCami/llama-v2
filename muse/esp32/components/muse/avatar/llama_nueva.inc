@@ -1,9 +1,9 @@
 /* La llama nueva: generado por muse/tools/gen_llama_nueva.py, no editar a mano. */
 
-static const char NUEVA_CHARS[] = "abdefgijklm";
-static const uint32_t NUEVA_RGB[] = { 0x2e0c04, 0x4d1208, 0x7f3713, 0xa85120, 0xc56c26, 0xe67b56, 0xee9841, 0xf09f4c, 0xfadaac, 0xfde5be, 0xfff4dc };
-static const bool NUEVA_TINT[] = { false, true, true, true, true, false, true, true, false, false, false };
-#define NUEVA_NCOLORS 11
+static const char NUEVA_CHARS[] = "abdefgijklmn";
+static const uint32_t NUEVA_RGB[] = { 0x2e0c04, 0x4d1208, 0x7f3713, 0xa85120, 0xc56c26, 0xe67b56, 0xee9841, 0xf09f4c, 0xfadaac, 0xfde5be, 0xfff4dc, 0x7cc8ff };
+static const bool NUEVA_TINT[] = { false, true, true, true, true, false, true, true, false, false, false, false };
+#define NUEVA_NCOLORS 12   /* la ultima (n): la lagrima */
 
 #define NUEVA_STRIDE 65
 static const char NUEVA_ROWS[64][NUEVA_STRIDE] = {

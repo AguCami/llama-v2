@@ -305,6 +305,12 @@ static void draw_nueva(void)
         }
         blit_n(&face, ex, ey, 7, 7, nueva_eye(kind), 7);
     }
+    if (s_mood == 2 && p->eye == EYE_HALF) {
+        /* triste: una lagrima que cae despacito del ojo izquierdo */
+        static const char TEAR[] = "n" "n";
+        int drop = (int)(f.t * 2.5f) % 5;
+        blit_n(&face, 20.0f, 32.0f + drop, 1, 2, TEAR, 1);
+    }
 
     /* Boca, bajo la nariz del dibujo. */
     cream(&head, 28, 33, 8, 5);

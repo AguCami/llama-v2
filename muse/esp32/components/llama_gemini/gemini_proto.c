@@ -182,6 +182,23 @@ char *gp_setup_json(const gp_setup_t *s)
     params(fn(decls, "fecha_y_hora", "La fecha y la hora de ahora, en Argentina."));
     f = fn(decls, "cambiar_volumen", "Cambia el volumen del parlante.");
     prop(params(f), "volumen", "INTEGER", "De 0 (mudo) a 100 (al maximo).");
+    cJSON *pp;
+    f = fn(decls, "poner_recordatorio",
+           "Pone un recordatorio o alarma: a esa hora la llama suena y lo avisa en voz alta. Usa en_minutos "
+           "para 'en un rato' o hora para una hora del reloj.");
+    pp = params(f);
+    prop(pp, "texto", "STRING", "Que hay que recordar, corto (por ejemplo 'sacar la torta del horno').");
+    prop(pp, "en_minutos", "NUMBER", "Dentro de cuantos minutos.");
+    prop(pp, "hora", "STRING", "A que hora, HH:MM en formato 24 h (hora local); si ya paso hoy, es manana.");
+    prop(pp, "todos_los_dias", "BOOLEAN", "Si se repite todos los dias a esa hora.");
+    params(fn(decls, "ver_recordatorios", "Lista los recordatorios y alarmas puestos, con su numero."));
+    f = fn(decls, "borrar_recordatorio", "Borra un recordatorio por su numero (de ver_recordatorios).");
+    prop(params(f), "numero", "INTEGER", "El numero del recordatorio; 0 borra todos.");
+    f = fn(decls, "dar_de_comer", "Le dan de comer a la llama: se le pasa el hambre y se pone contenta.");
+    prop(params(f), "comida", "STRING", "Que le dieron (pasto, zanahoria, manzana, galleta...).");
+    params(fn(decls, "estado_animo",
+              "Como esta la llama: contenta, con hambre o triste, y hace cuantas horas no come o no le hacen "
+              "mimos."));
 
     /* El boton marca cuando habla la persona: sin deteccion automatica. */
     cJSON *rt = cJSON_AddObjectToObject(setup, "realtimeInputConfig");
@@ -192,6 +209,24 @@ char *gp_setup_json(const gp_setup_t *s)
     cJSON_AddObjectToObject(setup, "inputAudioTranscription");
     cJSON_AddObjectToObject(setup, "outputAudioTranscription");
 
+    char *out = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    return out;
+}
+
+char *gp_text_turn(const char *text)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON *cc = cJSON_AddObjectToObject(root, "clientContent");
+    cJSON *turns = cJSON_AddArrayToObject(cc, "turns");
+    cJSON *t = cJSON_CreateObject();
+    cJSON_AddStringToObject(t, "role", "user");
+    cJSON *parts = cJSON_AddArrayToObject(t, "parts");
+    cJSON *p = cJSON_CreateObject();
+    cJSON_AddStringToObject(p, "text", text);
+    cJSON_AddItemToArray(parts, p);
+    cJSON_AddItemToArray(turns, t);
+    cJSON_AddBoolToObject(cc, "turnComplete", 1);
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     return out;

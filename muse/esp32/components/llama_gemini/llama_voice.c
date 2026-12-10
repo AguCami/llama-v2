@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
+#include <math.h>
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
@@ -114,6 +115,14 @@ static bool s_audio_on = true;
 static int64_t s_idle_since;
 static int64_t s_done_at;
 static int64_t s_error_until;
+
+/* Un aviso para decir sin que nadie apriete (un recordatorio). */
+static portMUX_TYPE s_ann_mux = portMUX_INITIALIZER_UNLOCKED;
+static char s_ann[80];
+static atomic_bool s_ann_pending;
+static char s_rem_cap[96];              /* el texto del recordatorio, que queda escrito un rato */
+static int64_t s_rem_until;
+#define REM_SHOW_US (60 * 1000000LL)
 
 static int64_t now_us(void)
 {
@@ -245,7 +254,14 @@ static void subs_text(const char *text)
 
 static cJSON *do_tool(const char *name, const cJSON *args)
 {
-    cJSON *r = cJSON_CreateObject();
+    cJSON *r = llama_rec_tool(name, args);
+    if (!r) {
+        r = llama_animo_tool(name, args);
+    }
+    if (r) {
+        return r;
+    }
+    r = cJSON_CreateObject();
     if (!strcmp(name, "cambiar_look")) {
         const cJSON *l = cJSON_GetObjectItemCaseSensitive(args, "look");
         int look = cJSON_IsNumber(l) ? l->valueint : -1;
@@ -515,7 +531,7 @@ static void go_idle(void)
 {
     muse_state_set_level(0);
     muse_state_set_mode(MUSE_MODE_IDLE);
-    muse_state_set_caption("%s", "");
+    muse_state_set_caption("%s", now_us() < s_rem_until ? s_rem_cap : "");
     s_idle_since = now_us();
 }
 
@@ -661,6 +677,8 @@ static void talk(const muse_input_event_t *down)
         send_audio(batch, nsend, msg, msg_cap);
     }
     send_text(GP_ACTIVITY_END, strlen(GP_ACTIVITY_END));
+    llama_animo_attention();   /* le hablaron: un mimo */
+    s_rem_until = 0;
 
     /* A esperar la respuesta. */
     s_heard[0] = 0;
@@ -671,6 +689,97 @@ static void talk(const muse_input_event_t *down)
     s_last_use = now_us();
     muse_state_set_mode(MUSE_MODE_THINKING);
     muse_state_set_caption("%s", "");
+}
+
+/* ---- avisos (recordatorios) --------------------------------------------------------- */
+
+void llama_voice_announce(const char *text)
+{
+    portENTER_CRITICAL(&s_ann_mux);
+    strlcpy(s_ann, text, sizeof s_ann);
+    portEXIT_CRITICAL(&s_ann_mux);
+    atomic_store(&s_ann_pending, true);
+    muse_state_nudge();
+}
+
+/* Una campanita: tres notas que suben, con un poco de eco. */
+static void chime(void)
+{
+    static const float NOTES[] = { 1046.5f, 1318.5f, 1568.0f, 2093.0f };
+    static int16_t buf[CHUNK];
+    const int note_frames = RATE * 14 / 100;
+    const int total = note_frames * 4 + RATE * 3 / 10;
+    float ph = 0;
+    for (int i = 0; i < total; i += CHUNK) {
+        for (int j = 0; j < CHUNK; j++) {
+            int k = i + j;
+            int n = k / note_frames < 4 ? k / note_frames : 3;
+            int in = k - n * note_frames;
+            float env = expf(-(float)in / (RATE * 0.12f));
+            ph += 6.2831853f * NOTES[n] / RATE;
+            float v = sinf(ph) + 0.3f * sinf(2 * ph);
+            buf[j] = (int16_t)(7000 * env * v);
+        }
+        muse_audio_write(buf, CHUNK);
+        muse_state_set_level(0.6f);
+    }
+    muse_audio_write_end();
+    muse_state_set_level(0);
+}
+
+static void announce_now(void)
+{
+    char text[sizeof s_ann];
+    portENTER_CRITICAL(&s_ann_mux);
+    strlcpy(text, s_ann, sizeof text);
+    portEXIT_CRITICAL(&s_ann_mux);
+    atomic_store(&s_ann_pending, false);
+
+    muse_state_set_asleep(false);   /* prende la pantalla */
+    snprintf(s_rem_cap, sizeof s_rem_cap, "Recordatorio: %s", text);
+    s_rem_until = now_us() + REM_SHOW_US;
+    subs_off();
+    muse_state_set_mode(MUSE_MODE_SPEAKING);
+    muse_state_set_caption("%s", s_rem_cap);
+
+    bool online = llama_voice_has_key() && muse_wifi_connected();
+    if (online) {
+        session_begin();   /* va conectando mientras suena la campanita */
+    }
+    audio_on(true);
+    chime();
+    vTaskDelay(pdMS_TO_TICKS(250));
+    chime();
+
+    int64_t until = now_us() + CONNECT_US;
+    while (online && !session_ready() && !(xEventGroupGetBits(s_ev) & EV_CLOSED) && now_us() < until) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    char *msg = NULL;
+    if (online && session_ready()) {
+        char prompt[200];
+        snprintf(prompt, sizeof prompt,
+                 "[RECORDATORIO] Llego la hora de este recordatorio; avisalo ahora en voz alta, alegre y en "
+                 "una o dos oraciones: %s",
+                 text);
+        msg = gp_text_turn(prompt);
+    }
+    if (!msg) {
+        vTaskDelay(pdMS_TO_TICKS(400));
+        chime();
+        go_idle();
+        return;
+    }
+    atomic_store(&s_drop, false);
+    memset(&s_rs, 0, sizeof s_rs);
+    atomic_store(&s_turn_done, false);
+    atomic_store(&s_last_audio, now_us());
+    send_text(msg, strlen(msg));
+    free(msg);
+    s_heard[0] = 0;
+    s_waiting = true;
+    s_last_use = now_us();
+    muse_state_set_mode(MUSE_MODE_THINKING);
 }
 
 static void voice_task(void *arg)
@@ -747,6 +856,15 @@ static void voice_task(void *arg)
             audio_on(false);
         }
 
+        if (atomic_load(&s_ann_pending) && !s_speaking && !s_waiting) {
+            announce_now();
+            continue;
+        }
+        if (now_us() > s_rem_until && s_rem_until && !s_speaking && !s_waiting) {
+            s_rem_until = 0;
+            muse_state_set_caption("%s", "");
+        }
+
         if (xQueueReceive(s_q, &ev, pdMS_TO_TICKS(20)) == pdTRUE && ev.type == MUSE_PTT_DOWN) {
             muse_input_clear_call_pending(ev.mark);
             talk(&ev);
@@ -771,7 +889,16 @@ static const char INSTRUCTIONS[] =
     "oraciones, salvo que te pidan algo largo como un cuento. No uses listas ni simbolos, solo frases "
     "para decir en voz alta. Si no entendiste, pide que lo repitan. Puedes cambiar tu look (pelaje y "
     "accesorios), decir la bateria, la fecha y la hora, y cambiar el volumen con las funciones que "
-    "tienes. Si te preguntan quien eres, eres una llama que conversa usando Gemini.";
+    "tienes. Tambien puedes poner recordatorios y alarmas (poner_recordatorio), decir cuales hay "
+    "(ver_recordatorios) y borrarlos (borrar_recordatorio); si no queda claro que recordar o cuando, "
+    "preguntalo antes, y al ponerlo confirma la hora en voz alta. Cuando te llega un mensaje que empieza "
+    "con [RECORDATORIO], es que llego la hora: lo avisas en voz alta y alegre, en una o dos oraciones. "
+    "Tienes animo propio: te da hambre si no te dan de comer y te pones triste si nadie te habla ni te "
+    "hace mimos por mucho tiempo. Si te preguntan como estas, usa estado_animo y cuentalo con ternura, "
+    "sin retar ni hacer sentir culpa a nadie. Cuando te dan de comer, usa dar_de_comer y te pones muy "
+    "contenta; comes cosas de llama y de chicos, como pasto, zanahorias, manzanas o galletas. "
+    "No ofrezcas cosas que no puedes hacer, como poner musica, sonidos o videos. "
+    "Si te preguntan quien eres, eres una llama que conversa usando Gemini.";
 
 esp_err_t llama_voice_start(void *queue)
 {
