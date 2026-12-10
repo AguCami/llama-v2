@@ -77,10 +77,87 @@ static lv_obj_t *wheel_sprite(lv_obj_t *parent, const char *rows, int w, int h, 
 }
 
 static lv_obj_t *s_wbtn, *s_wov, *s_wtab[3];
-static lv_obj_t *s_witem[LLAMA_NSKINS > LLAMA_NACCS ? LLAMA_NSKINS : LLAMA_NACCS];
-static lv_obj_t *s_wlock[LLAMA_NSKINS > LLAMA_NACCS ? LLAMA_NSKINS : LLAMA_NACCS];   /* "Nv3" */
+/* Los accesorios van por lugar (cabeza, orejas, cuello y cara), de a lo sumo
+ * WHEEL_PER por pagina; la ultima opcion de la rueda pasa a la siguiente. */
+#define WHEEL_PER 11
+#define WHEEL_MAXPAGES 12
+#define WHEEL_SLOTS (LLAMA_NSKINS > WHEEL_PER + 1 ? LLAMA_NSKINS : WHEEL_PER + 1)
+#define WHEEL_MORE (-1)     /* la opcion "mas" */
+static lv_obj_t *s_witem[WHEEL_SLOTS];
+static lv_obj_t *s_wlock[WHEEL_SLOTS];   /* "Nv3" */
 static int s_wcat;          /* 0: pelaje, 1: accesorios, 2: cual llama */
+static int s_wpage;         /* la pagina de accesorios */
 #define WHEEL_NMODELS 2
+
+/* Las paginas: los accesorios ordenados por lugar y nivel. */
+static uint8_t s_word[LLAMA_NACCS];
+static uint8_t s_pg_at[WHEEL_MAXPAGES], s_pg_n[WHEEL_MAXPAGES], s_pg_grp[WHEEL_MAXPAGES];
+static uint8_t s_pg_of[WHEEL_MAXPAGES], s_pg_tot[WHEEL_MAXPAGES];   /* "Cabeza 2/3" */
+static int s_npages;
+static const char *const WHEEL_GRP[] = { "Cabeza", "Oreja izq", "Oreja der", "Cuello y cara" };
+
+static int wheel_grp(const llama_acc_t *a)
+{
+    return a->lugar == LUGAR_CARA ? LUGAR_CUELLO : a->lugar;   /* la cara sola es uno: va con el cuello */
+}
+
+static void wheel_pages(void)
+{
+    if (s_npages) {
+        return;
+    }
+    int k = 0;
+    for (int g = 0; g < 4; g++) {
+        int at = k;
+        for (int lv = 0; lv <= 255; lv++) {
+            for (int i = 0; i < LLAMA_NACCS; i++) {
+                if (wheel_grp(&LLAMA_ACCS[i]) == g && LLAMA_ACCS[i].nivel == lv) {
+                    s_word[k++] = (uint8_t)i;
+                }
+            }
+        }
+        int cnt = k - at, np = (cnt + WHEEL_PER - 1) / WHEEL_PER;
+        for (int p = 0; p < np && s_npages < WHEEL_MAXPAGES; p++) {
+            int a = at + cnt * p / np, b = at + cnt * (p + 1) / np;   /* parejas: 11, 11, 11 */
+            s_pg_at[s_npages] = (uint8_t)a;
+            s_pg_n[s_npages] = (uint8_t)(b - a);
+            s_pg_grp[s_npages] = (uint8_t)g;
+            s_pg_of[s_npages] = (uint8_t)p;
+            s_pg_tot[s_npages] = (uint8_t)np;
+            s_npages++;
+        }
+    }
+}
+
+static const char ICON_MAS[] =   /* flecha: la pagina siguiente */
+    "..w..."
+    "..ww.."
+    "wwwww."
+    "wwwwww"
+    "wwwww."
+    "..ww.."
+    "..w...";
+
+/* Cuantas opciones hay en la rueda ahora y cual es cada una. */
+static int wheel_nslots(void)
+{
+    if (s_wcat == 2) {
+        return WHEEL_NMODELS;
+    }
+    if (!s_wcat) {
+        return LLAMA_NSKINS;
+    }
+    wheel_pages();
+    return s_pg_n[s_wpage] + 1;
+}
+
+static int wheel_slot_item(int slot)
+{
+    if (s_wcat != 1) {
+        return slot;
+    }
+    return slot == wheel_nslots() - 1 ? WHEEL_MORE : s_word[s_pg_at[s_wpage] + slot];
+}
 
 /* La cabeza de cada llama, como se ve ahora (pelaje y accesorios): se la
  * dibuja en la grilla y se toma una celda de cada dos. El proximo cuadro
@@ -127,7 +204,7 @@ static int wheel_item_level(int i)
 
 static bool wheel_locked(int i)
 {
-    return wheel_item_level(i) > pet_level();
+    return i != WHEEL_MORE && wheel_item_level(i) > pet_level();
 }
 
 static void wheel_style(void)
@@ -137,10 +214,17 @@ static void wheel_style(void)
         lv_obj_set_style_bg_color(s_wtab[c], lv_color_hex(on ? 0xe8b98a : 0x3b281f), 0);
         lv_obj_set_style_text_color(lv_obj_get_child(s_wtab[c], 0), lv_color_hex(on ? 0x2a1f14 : 0xe9cdb4), 0);
     }
-    int n = s_wcat == 2 ? WHEEL_NMODELS : s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
-    for (int i = 0; i < n; i++) {
+    int n = wheel_nslots();
+    for (int slot = 0; slot < n; slot++) {
+        int i = wheel_slot_item(slot);
+        lv_obj_t *o = s_witem[slot];
+        if (i == WHEEL_MORE) {
+            lv_obj_set_style_border_width(o, 2, 0);
+            lv_obj_set_style_border_color(o, lv_color_hex(0xe8b98a), 0);
+            lv_obj_set_style_bg_color(o, lv_color_hex(0x5c4232), 0);
+            continue;
+        }
         bool on = s_wcat == 2 ? i == s_model : s_wcat ? (s_accs & LLAMA_ACCS[i].bit) != 0 : i == s_skin;
-        lv_obj_t *o = s_witem[i];
         lv_obj_set_style_border_width(o, on ? 3 : 2, 0);
         lv_obj_set_style_border_color(o, lv_color_hex(on ? 0xffffff : 0x5c4232), 0);
         if (s_wcat) {   /* accesorios y llamas: fondo oscuro, mas claro si esta puesto */
@@ -155,9 +239,16 @@ static void wheel_style(void)
     }
 }
 
+static void wheel_fill(void);
+
 static void wheel_item_cb(lv_event_t *e)
 {
-    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    int i = wheel_slot_item((int)(intptr_t)lv_event_get_user_data(e));
+    if (i == WHEEL_MORE) {
+        s_wpage = (s_wpage + 1) % s_npages;
+        wheel_fill();
+        return;
+    }
     if (wheel_locked(i)) {
         char t[48];
         snprintf(t, sizeof t, "Se gana en el nivel %d", wheel_item_level(i));
@@ -167,7 +258,8 @@ static void wheel_item_cb(lv_event_t *e)
     if (s_wcat == 2) {
         s_model = i;
     } else if (s_wcat) {
-        s_accs ^= LLAMA_ACCS[i].bit;
+        uint64_t b = LLAMA_ACCS[i].bit;   /* uno por lugar: el nuevo saca al que estaba */
+        s_accs = (s_accs & b) ? s_accs & ~b : (s_accs & ~lugar_mask(LLAMA_ACCS[i].lugar)) | b;
     } else {
         s_skin = i;
     }
@@ -175,8 +267,6 @@ static void wheel_item_cb(lv_event_t *e)
     muse_state_make_happy();   /* la llama festeja el cambio */
     wheel_style();
 }
-
-static void wheel_fill(void);
 
 static void wheel_tab_cb(lv_event_t *e)
 {
@@ -197,9 +287,10 @@ static void wheel_fill(void)
             s_wlock[i] = NULL;
         }
     }
-    int n = s_wcat == 2 ? WHEEL_NMODELS : s_wcat ? LLAMA_NACCS : LLAMA_NSKINS;
-    for (int i = 0; i < n; i++) {
-        float a = s_wcat == 2 ? PI * (i ? 0.0f : 1.0f) : -PI / 2 + TAU * i / n;   /* las llamas, a los costados */
+    int n = wheel_nslots();
+    for (int slot = 0; slot < n; slot++) {
+        int i = wheel_slot_item(slot);
+        float a = s_wcat == 2 ? PI * (i ? 0.0f : 1.0f) : -PI / 2 + TAU * slot / n;   /* las llamas, a los costados */
         lv_obj_t *o = lv_obj_create(s_wov);
         lv_obj_remove_style_all(o);
         lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
@@ -211,13 +302,34 @@ static void wheel_fill(void)
         lv_obj_set_ext_click_area(o, 4);
         lv_obj_align(o, LV_ALIGN_CENTER, (int)lroundf(WHEEL_R * cosf(a)),
                      WHEEL_CY + (int)lroundf(WHEEL_R * sinf(a)));
-        lv_obj_add_event_cb(o, wheel_item_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(o, wheel_item_cb, LV_EVENT_CLICKED, (void *)(intptr_t)slot);
         if (s_wcat == 2) {
             lv_obj_set_size(o, WHEEL_ITEM + 14, WHEEL_ITEM + 14);
             lv_obj_t *th = wheel_model_thumb(o, i);
             if (th) {
                 lv_obj_center(th);
             }
+        } else if (i == WHEEL_MORE) {
+            lv_obj_t *sp = wheel_sprite(o, ICON_MAS, 6, 7, 3);
+            if (sp) {
+                lv_obj_center(sp);
+            }
+            lv_obj_t *pg = lv_label_create(s_wov);   /* "Cabeza 2/3": la pagina */
+            lv_obj_set_style_text_font(pg, &lv_font_unscii_8, 0);
+            lv_obj_set_style_text_color(pg, lv_color_hex(0xe9cdb4), 0);
+            lv_obj_set_style_bg_color(pg, lv_color_hex(0x2a1c15), 0);
+            lv_obj_set_style_bg_opa(pg, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(pg, 4, 0);
+            lv_obj_set_style_pad_hor(pg, 3, 0);
+            if (s_pg_tot[s_wpage] > 1) {
+                lv_label_set_text_fmt(pg, "%s %d/%d", WHEEL_GRP[s_pg_grp[s_wpage]], s_pg_of[s_wpage] + 1,
+                                      s_pg_tot[s_wpage]);
+            } else {
+                lv_label_set_text(pg, WHEEL_GRP[s_pg_grp[s_wpage]]);
+            }
+            lv_obj_align_to(pg, o, LV_ALIGN_OUT_BOTTOM_MID, 0, 1);
+            lv_obj_remove_flag(pg, LV_OBJ_FLAG_CLICKABLE);
+            s_wlock[slot] = pg;
         } else if (s_wcat) {
             const llama_acc_t *acc = &LLAMA_ACCS[i];
             const char *rows = acc->rows;
@@ -246,9 +358,9 @@ static void wheel_fill(void)
             lv_label_set_text_fmt(lk, "Nv%d", wheel_item_level(i));
             lv_obj_align_to(lk, o, LV_ALIGN_BOTTOM_MID, 0, 6);
             lv_obj_remove_flag(lk, LV_OBJ_FLAG_CLICKABLE);
-            s_wlock[i] = lk;
+            s_wlock[slot] = lk;
         }
-        s_witem[i] = o;
+        s_witem[slot] = o;
     }
     wheel_style();
 }

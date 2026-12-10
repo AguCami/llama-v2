@@ -2,7 +2,7 @@
 """Graba una demo de la llama en el simulador del SDK (sin placa).
 
 Arma un escenario con una captura cada 40 ms (el cuadro de la interfaz):
-arranque, cinco cambios de look con triple toque, escuchar, pensar, hablar,
+arranque, escuchar, pensar, hablar,
 un mimo y apagado. Despues junta los cuadros en MP4 y GIF con ffmpeg.
 
 Antes: muse/setup.sh y compilar el simulador (ver muse/README.md).
@@ -33,18 +33,9 @@ def frames(ms, level=None):
         n += 1
 
 
-def triple_tap():
-    for _ in range(3):
-        lines.append("tap=120,150")
-        frames(120)
-
-
 frames(1800)
 lines.append("face=idle")
 frames(1600)
-for _ in range(5):
-    triple_tap()
-    frames(1300)
 lines.append("face=listening")
 frames(2600, lambda t: 0.25 + 0.6 * abs(math.sin(t * 5.3)) * (0.5 + 0.5 * math.sin(t * 1.7)))
 lines += ["level=0", "face=thinking"]

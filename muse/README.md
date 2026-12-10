@@ -49,17 +49,29 @@ avatares propios y que git ignora allá; acá sí se guarda).
   - Alrededor, partículas del color de cada estado.
 - **Pelajes y accesorios, en `avatar/llama_looks.inc`:**
   - Pelajes: caramelo, nieve, chocolate, plata, rosa, menta y lavanda.
-  - Accesorios: gorro de fiesta, corona, moño, flor, anteojos de sol y
-    bufanda. Se pueden combinar.
-  - Un look es un pelaje más sus accesorios.
-  - **Tres toques seguidos sobre la llama** pasan al look siguiente, que
-    queda guardado en NVS.
+  - **59 accesorios**, casi todos hechos con Higgsfield: 33 para la cabeza
+    (sombreros, gorros, coronas, cuernos y más), 19 para las orejas (flores,
+    frutas, bichitos y adornos), 5 para el cuello, los anteojos y la bufanda.
+    Se pueden combinar, pero de a uno por lugar: cabeza, oreja izquierda,
+    oreja derecha, cuello y cara. Elegir otro sombrero saca el que estaba.
+    Ver [`tools/accesorios/`](tools/accesorios/README.md) y el
+    [catálogo](docs/img/accesorios.png).
+  - Un look es un pelaje más sus accesorios. Hay 19 armados; la voz los
+    recorre con "otro look".
+  - El look se elige en la rueda de personalización o por voz, y queda
+    guardado en NVS (`accs64`, una máscara de 64 bits; lee también la
+    `accs` de 32 bits de versiones anteriores). Tocar la llama ya no lo
+    cambia.
+  - En la rueda, los accesorios van por lugar y por nivel, de a 11 por
+    página; la última opción (la flecha, con "Cabeza 1/3", "Oreja izq"...)
+    pasa a la siguiente.
   - Para sumar un diseño: los accesorios son dibujos de pixel art escritos
     como texto (una letra por color) y los pelajes son un color de lana.
 - **Estilos de dibujo.** `LLAMA_STYLE` vale 2 (píxeles con borde, el de
   siempre), 0 (bloques lisos) o 1 (partículas que titilan).
 - **En el simulador** se pueden fijar las variables de entorno `LLAMA_LOOK`,
-  `LLAMA_SKIN`, `LLAMA_ACC` (máscara de bits) y `LLAMA_STYLE`. Ejemplo:
+  `LLAMA_SKIN`, `LLAMA_ACC` (máscara de bits, hasta 64; por ejemplo
+  `LLAMA_ACC=0x200` para la galera) y `LLAMA_STYLE`. Ejemplo:
 
   ```bash
   LLAMA_LOOK=5 MUSE_SIM_BOARD=lcd183 build/muse_simulator
@@ -165,10 +177,11 @@ voz en tiempo real de Google, que tiene un nivel gratuito. Está en
   encadenadas, inglés, cuentas. Al acertar, `dar_estrella` (estrellitas
   alrededor de la llama).
 - **Mascota que crece** (`llama_mascota.c`): charlas (2), comida (5),
-  estrellas (10) y temporizadores (5) suman puntos, con tope por día. Los
-  niveles 2 a 6 traen premios en la varita (estrella, pelaje dorado,
-  corazón, pelaje galaxia, aureola); los que faltan se ven apagados con su
-  nivel. El nivel está arriba a la izquierda del menú de nubes. Consola:
+  estrellas (10) y temporizadores (5) suman puntos, con tope por día. De
+  entrada hay 10 accesorios; cada nivel del 2 al 20 trae dos o tres más
+  (y los pelajes dorado y galaxia en el 3 y el 5). Los que faltan se ven
+  apagados con su nivel y no se dibujan aunque un look los pida. La tabla
+  de niveles está en `tools/accesorios/gen_inc.py` (`NIVEL`). El nivel está arriba a la izquierda del menú de nubes. Consola:
   `>mascota?`, `>mascota.xp=N`.
 - **Mensajes de la familia** (`llama_mensajes.c`): por ntfy.sh. Cada llama
   tiene un tema al azar; en Ajustes › Más › Acerca de está con un código QR.

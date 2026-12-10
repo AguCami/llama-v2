@@ -1,0 +1,31 @@
+{
+ "4": [
+  "..kkkkkkk.....kkkkkkk..",
+  "kkkdsdddkkkkkkkdsdddkkk",
+  "..ksddddk.....ksddddk..",
+  "..kdddddk.....kdddddk..",
+  "...kkkkk.......kkkkk..."
+ ],
+ "6": [
+  "...k...",
+  "..kyk..",
+  "kkkyykk",
+  "kyyywyk",
+  ".kyyyk.",
+  "kyykyyk",
+  "kk...kk"
+ ],
+ "8": [
+  "..yyyyyyyyy..",
+  "yyw.......wyy",
+  "..yyyyyyyyy.."
+ ],
+ "N4": [
+  "kkkkkkkkk.........kkkkkkkkk",
+  "kddsddddkkkkkkkkkkkddsddddk",
+  "kdddsdddk.........kdddsdddk",
+  "kdddddddk.........kdddddddk",
+  ".kdddddk...........kdddddk.",
+  "..kkkkk.............kkkkk.."
+ ]
+}

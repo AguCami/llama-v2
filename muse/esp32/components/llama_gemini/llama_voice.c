@@ -130,7 +130,7 @@ static int s_ann_head, s_ann_n;
 static atomic_bool s_ann_pending;
 static bool s_sleep_after;              /* buenas noches: al terminar de hablar, se duerme */
 static bool s_google;                   /* buscar en Google (>gemini.google=1) */
-static char s_looks[512];
+static char s_looks[1024];             /* los looks en palabras (llama_looks.inc) */
 static char s_rem_cap[220];             /* el texto del aviso, que queda escrito un rato */
 static int64_t s_rem_until;
 #define REM_SHOW_US (60 * 1000000LL)

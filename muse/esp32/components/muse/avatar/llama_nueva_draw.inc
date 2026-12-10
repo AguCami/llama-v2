@@ -222,26 +222,9 @@ static const char N_MOUTH_CHEW[] = "......."
                                    "..b.b.."
                                    ".......";
 
-/* Accesorios en el dibujo nuevo: mismo pixel art, puesto en su lugar. */
-static const char N_ANTEOJOS[] = "bbbbbbbbb.........bbbbbbbbb"
-                                 "baamaaaabbbbbbbbbbbaamaaaab"
-                                 "baaamaaab.........baaamaaab"
-                                 "baaaaaaab.........baaaaaaab"
-                                 ".baaaaab...........baaaaab."
-                                 "..bbbbb.............bbbbb..";
-
-static const struct {
-    uint32_t bit;
-    int8_t x, y;
-} NUEVA_ACC_AT[] = {
-    { ACC_GORRO, 29, 4 },
-    { ACC_CORONA, 28, 8 },
-    { ACC_MONO, 42, 16 },
-    { ACC_FLOR, 16, 16 },
-    { ACC_ESTRELLA, 37, 7 },
-    { ACC_CORAZON, 15, 16 },
-    { ACC_AUREOLA, 26, 8 },
-};
+/* Los accesorios usan el mismo pixel art que en la clasica, en su lugar de
+ * la llama nueva (nx, ny de LLAMA_ACCS). Los anteojos tienen su propio dibujo,
+ * mas ancho: la cara nueva tiene los ojos mas separados (LLAMA_ANTEOJOS_N). */
 
 #include "llama_nueva_partes.inc"
 
@@ -252,6 +235,7 @@ static void piece(const aff_t *m, int k, bool under)
 
 static void draw_nueva(void)
 {
+    update_show();
     const pose_t *p = &f.p;
     memset(s_grid, 0, sizeof s_grid);
 
@@ -275,7 +259,7 @@ static void draw_nueva(void)
 
     /* De atras para adelante: cola, patas, cuerpo, bufanda, orejas, cabeza. */
     for (int k = 0; k < NPK_COUNT; k++) {
-        if (k == NPK_OREJA_I && (s_accs & ACC_BUFANDA)) {
+        if (k == NPK_OREJA_I && (s_show & ACC_BUFANDA)) {
             aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.35f, 0));
             shape_t band = { SH_ELLIPSE, 31.5f, 41.5f, 12.5f, 2.6f, 0, 0, 0,
                              { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
@@ -288,6 +272,15 @@ static void draw_nueva(void)
                 }
             }
             blit(&neck_m, 36, 42, 3, 6, SCARF_TAIL, false);
+        }
+        if (k == NPK_OREJA_I) {   /* lo del cuello, debajo de orejas y cabeza */
+            aff_t neck_m = aff_mul(chest, aff_move(p->hx * 0.35f, 0));
+            for (int a = 0; a < LLAMA_NACCS; a++) {
+                const llama_acc_t *acc = &LLAMA_ACCS[a];
+                if ((s_show & acc->bit) && acc->rows && acc->frame == FRAME_CUELLO) {
+                    blit(&neck_m, acc->nx, acc->ny, acc->w, acc->h, acc->rows, false);
+                }
+            }
         }
         piece(&m[k], k, false);
     }
@@ -329,18 +322,16 @@ static void draw_nueva(void)
     blit_n(&face, 28.5f, 33, 7, 4, mouth, 7);
 
     /* Accesorios. */
-    for (size_t i = 0; i < sizeof NUEVA_ACC_AT / sizeof NUEVA_ACC_AT[0]; i++) {
-        if (!(s_accs & NUEVA_ACC_AT[i].bit)) {
+    for (int a = 0; a < LLAMA_NACCS; a++) {
+        const llama_acc_t *acc = &LLAMA_ACCS[a];
+        if (!(s_show & acc->bit) || !acc->rows || acc->frame == FRAME_CUELLO) {
             continue;
         }
-        for (int a = 0; a < LLAMA_NACCS; a++) {
-            const llama_acc_t *acc = &LLAMA_ACCS[a];
-            if (acc->bit == NUEVA_ACC_AT[i].bit && acc->rows) {
-                blit(&head, NUEVA_ACC_AT[i].x, NUEVA_ACC_AT[i].y, acc->w, acc->h, acc->rows, false);
-            }
+        if (acc->bit == ACC_ANTEOJOS) {
+            blit(&face, LLAMA_ANTEOJOS_N_X, LLAMA_ANTEOJOS_N_Y, LLAMA_ANTEOJOS_N_W, LLAMA_ANTEOJOS_N_H,
+                 LLAMA_ANTEOJOS_N, false);
+        } else {
+            blit(acc->frame == FRAME_CARA ? &face : &head, acc->nx, acc->ny, acc->w, acc->h, acc->rows, false);
         }
-    }
-    if (s_accs & ACC_ANTEOJOS) {
-        blit_n(&face, 18, 26, 27, 6, N_ANTEOJOS, 27);
     }
 }

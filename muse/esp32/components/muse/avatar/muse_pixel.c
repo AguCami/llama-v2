@@ -19,8 +19,8 @@
  *   apagada: duerme, cabeza gacha y orejas caidas;
  *   al tocarla: salta con ojos felices y corazones.
  *
- * Pelajes y accesorios intercambiables (llama_looks.inc): un triple toque
- * sobre la llama pasa al look siguiente y queda guardado. En el simulador
+ * Pelajes y accesorios intercambiables (llama_looks.inc): se eligen en la
+ * rueda de personalizacion o por voz y quedan guardados. En el simulador
  * tambien con LLAMA_LOOK=n, o LLAMA_SKIN=n y LLAMA_ACC=mascara.
  *
  * Tres estilos de pantalla, con LLAMA_STYLE (en el simulador tambien con la
@@ -114,7 +114,47 @@ static int s_model = 1;         /* 0: la llama clasica, 1: la nueva (dibujo de H
 /* El animo (llama_animo.c): 0 contenta, 1 con hambre, 2 triste. */
 static volatile int s_mood;
 static int s_skin = 0;
-static uint32_t s_accs = 0;
+static uint64_t s_accs = 0;   /* ACC_*: hasta 64 accesorios */
+static uint64_t s_show;       /* los de s_accs que ya se ganaron: los que se dibujan */
+static int pet_level(void);
+
+/* Todos los accesorios de un lugar (cabeza, cuello...). */
+static uint64_t lugar_mask(int lugar)
+{
+    uint64_t m = 0;
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        if (LLAMA_ACCS[i].lugar == lugar) {
+            m |= LLAMA_ACCS[i].bit;
+        }
+    }
+    return m;
+}
+
+/* Uno solo por lugar: si hay dos sombreros queda el primero. */
+static uint64_t accs_fix(uint64_t m)
+{
+    uint64_t out = 0, used = 0;
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        const llama_acc_t *a = &LLAMA_ACCS[i];
+        if ((m & a->bit) && !(used & (1ull << a->lugar))) {
+            out |= a->bit;
+            used |= 1ull << a->lugar;
+        }
+    }
+    return out;
+}
+
+/* Lo que todavia no se gano no se dibuja (un look o la voz pueden pedirlo). */
+static void update_show(void)
+{
+    int lv = pet_level();
+    s_show = 0;
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        if ((s_accs & LLAMA_ACCS[i].bit) && LLAMA_ACCS[i].nivel <= lv) {
+            s_show |= LLAMA_ACCS[i].bit;
+        }
+    }
+}
 static float s_look_t = -10;    /* cuando cambio el look, para el destello */
 
 enum { EYE_OPEN, EYE_WIDE, EYE_HALF, EYE_CLOSED, EYE_HAPPY, EYE_SLEEP, EYE_X, EYE_HEART, EYE_WINK };
@@ -592,6 +632,7 @@ static shape_t wool(float cx, float cy, float rx, float ry, float fluff, int lob
 
 static void draw_llama(void)
 {
+    update_show();
     const pose_t *p = &f.p;
     memset(s_grid, 0, sizeof s_grid);
 
@@ -627,7 +668,7 @@ static void draw_llama(void)
     draw_shape(&neck_m, &neck);
 
     /* Bufanda: una banda a rayas alrededor del cuello y una punta que cuelga. */
-    if (s_accs & ACC_BUFANDA) {
+    if (s_show & ACC_BUFANDA) {
         shape_t band = { SH_ELLIPSE, 32, 41.5f, 8.6f, 2.3f, 0, 0, 0,
                          { P_SCARF_L, P_SCARF_L, P_SCARF_L, P_SCARF_C }, true, 0 };
         draw_shape(&neck_m, &band);
@@ -639,6 +680,13 @@ static void draw_llama(void)
             }
         }
         blit(&neck_m, 35, 42, 3, 6, SCARF_TAIL, false);
+    }
+    /* Lo que va en el cuello (pajarita, medalla...), debajo de la cabeza. */
+    for (int i = 0; i < LLAMA_NACCS; i++) {
+        const llama_acc_t *a = &LLAMA_ACCS[i];
+        if ((s_show & a->bit) && a->rows && a->frame == FRAME_CUELLO) {
+            blit(&neck_m, a->x, a->y, a->w, a->h, a->rows, false);
+        }
     }
 
     /* Orejas: giran sobre su base. */
@@ -713,7 +761,7 @@ static void draw_llama(void)
     /* Accesorios. */
     for (int i = 0; i < LLAMA_NACCS; i++) {
         const llama_acc_t *a = &LLAMA_ACCS[i];
-        if ((s_accs & a->bit) && a->rows) {
+        if ((s_show & a->bit) && a->rows && a->frame != FRAME_CUELLO) {
             blit(a->frame == FRAME_CARA ? &face : &head, a->x, a->y, a->w, a->h, a->rows, false);
         }
     }
@@ -897,14 +945,38 @@ static int pet_level(void)
     return 1;
 }
 
+/* Lo que se gana en ese nivel, en palabras ("galera, frutilla y el pelaje
+ * dorado"), o NULL si nada. Sale de los niveles de pelajes y accesorios. */
 const char *llama_avatar_premio(int nivel)
 {
-    for (size_t i = 0; i < sizeof LLAMA_PREMIOS / sizeof LLAMA_PREMIOS[0]; i++) {
-        if (LLAMA_PREMIOS[i].nivel == nivel) {
-            return LLAMA_PREMIOS[i].premio;
+    static char txt[21][112];
+    if (nivel < 2 || nivel > 20) {
+        return NULL;
+    }
+    char *t = txt[nivel];
+    if (!t[0]) {
+        const char *it[12];
+        char skin[12][32];
+        int n = 0;
+        for (int i = 0; i < LLAMA_NACCS && n < 12; i++) {
+            if (LLAMA_ACCS[i].nivel == nivel) {
+                it[n++] = LLAMA_ACCS[i].name;
+            }
+        }
+        for (int i = 0; i < LLAMA_NSKINS && n < 12; i++) {
+            if (LLAMA_SKINS[i].nivel == nivel) {
+                snprintf(skin[n], sizeof skin[n], "el pelaje %s", LLAMA_SKINS[i].name);
+                it[n] = skin[n];
+                n++;
+            }
+        }
+        size_t o = 0, cap = sizeof txt[0];
+        for (int k = 0; k < n && o + 1 < cap; k++) {
+            int w = snprintf(t + o, cap - o, "%s%s", k == 0 ? "" : k == n - 1 ? " y " : ", ", it[k]);
+            o += w > 0 ? (size_t)w : 0;
         }
     }
-    return NULL;
+    return t[0] ? t : NULL;
 }
 
 /* Estrellitas alrededor de la llama: al ganar una estrella o subir de nivel. */
@@ -1155,7 +1227,7 @@ static void apply_look(int look)
 {
     s_look = ((look % LLAMA_NLOOKS) + LLAMA_NLOOKS) % LLAMA_NLOOKS;
     s_skin = LLAMA_LOOKS[s_look].skin % LLAMA_NSKINS;
-    s_accs = LLAMA_LOOKS[s_look].accs;
+    s_accs = accs_fix(LLAMA_LOOKS[s_look].accs);
 }
 
 static void load_look(void)
@@ -1176,10 +1248,16 @@ static void load_look(void)
     /* Lo que se armo en la rueda manda sobre el look guardado. */
     if (nvs_open("llama", NVS_READONLY, &h) == ESP_OK) {
         uint8_t skin;
-        uint32_t accs;
-        if (nvs_get_u8(h, "skin", &skin) == ESP_OK && nvs_get_u32(h, "accs", &accs) == ESP_OK) {
-            s_skin = skin % LLAMA_NSKINS;
-            s_accs = accs;
+        uint64_t accs;
+        uint32_t accs32;   /* versiones viejas: 32 accesorios */
+        if (nvs_get_u8(h, "skin", &skin) == ESP_OK) {
+            if (nvs_get_u64(h, "accs64", &accs) == ESP_OK) {
+                s_skin = skin % LLAMA_NSKINS;
+                s_accs = accs;
+            } else if (nvs_get_u32(h, "accs", &accs32) == ESP_OK) {
+                s_skin = skin % LLAMA_NSKINS;
+                s_accs = accs32;
+            }
         }
         uint8_t model;
         if (nvs_get_u8(h, "model", &model) == ESP_OK) {
@@ -1197,7 +1275,7 @@ static void load_look(void)
         s_skin = atoi(e) % LLAMA_NSKINS;
     }
     if ((e = getenv("LLAMA_ACC")) && *e) {
-        s_accs = (uint32_t)strtoul(e, NULL, 0);
+        s_accs = (uint64_t)strtoull(e, NULL, 0);
     }
     if ((e = getenv("LLAMA_MODEL")) && *e) {
         s_model = atoi(e) ? 1 : 0;
@@ -1206,6 +1284,7 @@ static void load_look(void)
         s_style = *e - '0';
     }
 #endif
+    s_accs = accs_fix(s_accs);   /* de versiones viejas pueden venir dos del mismo lugar */
 }
 
 static void save_look(void)
@@ -1215,7 +1294,7 @@ static void save_look(void)
     if (nvs_open("llama", NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, "look", (uint8_t)s_look);
         nvs_set_u8(h, "skin", (uint8_t)s_skin);
-        nvs_set_u32(h, "accs", s_accs);
+        nvs_set_u64(h, "accs64", s_accs);
         nvs_set_u8(h, "model", (uint8_t)s_model);
         nvs_commit(h);
         nvs_close(h);
@@ -1250,39 +1329,13 @@ size_t llama_avatar_describe_looks(char *out, size_t cap)
         o += n > 0 ? (size_t)n : 0;
         int k = 0;
         for (int a = 0; a < LLAMA_NACCS && o + 1 < cap; a++) {
-            if (l->accs & LLAMA_ACCS[a].bit) {
+            if ((l->accs & LLAMA_ACCS[a].bit) && LLAMA_ACCS[a].nivel <= pet_level()) {
                 n = snprintf(out + o, cap - o, "%s%s", k++ ? " y " : " con ", LLAMA_ACCS[a].name);
                 o += n > 0 ? (size_t)n : 0;
             }
         }
     }
     return o < cap ? o : cap - 1;
-}
-
-/* Tres toques seguidos (cada uno sube muse_state_happy_seq) cambian el look. */
-static bool check_triple_tap(float t)
-{
-    static uint32_t last_seq;
-    static bool seq_init;
-    static float taps[3] = { -10, -10, -10 };
-    uint32_t seq = muse_state_happy_seq();
-    if (!seq_init) {
-        last_seq = seq;
-        seq_init = true;
-        return false;
-    }
-    if (seq == last_seq) {
-        return false;
-    }
-    last_seq = seq;
-    taps[0] = taps[1];
-    taps[1] = taps[2];
-    taps[2] = t;
-    if (taps[2] - taps[0] < 1.5f) {
-        taps[0] = taps[1] = taps[2] = -10;
-        return true;
-    }
-    return false;
 }
 
 /* ---- la rueda de personalizacion ------------------------------------------ */
@@ -1301,7 +1354,7 @@ void muse_pixel_render(const muse_pose_t *mp)
         load_look();
     }
     int req = atomic_exchange(&s_look_req, LOOK_NONE);
-    if (check_triple_tap(t) || req != LOOK_NONE) {
+    if (req != LOOK_NONE) {
         apply_look(req >= 0 ? req : s_look + 1);
         save_look();
         s_look_t = t;

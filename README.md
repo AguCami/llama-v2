@@ -43,7 +43,7 @@ El SDK original no trae esta placa. Lo que agrega este repo está en [`muse/`](m
 | `muse/patches/0008-espanol-y-colores-de-la-llama.patch` | Pantalla en español neutro (`CONFIG_MUSE_UI_LANG_ES`, con fuentes que tienen ñ, ¿, ¡ y tildes) y los colores de la llama en ajustes, menús e íconos (`CONFIG_MUSE_UI_LLAMA_LOOK`) |
 | `muse/patches/0009-menu-de-nubes.patch` | Con `CONFIG_MUSE_UI_LLAMA_LOOK`, Ajustes empieza con el menú de nubes de la llama (`muse/esp32/components/muse/llama_nubes.inc`); tocar a la llama muestra la lista completa |
 | `muse/esp32/components/llama_gemini/` | La voz con Gemini Live: Wi-Fi propio, sesión por WebSocket, micrófono, parlante, subtítulos y funciones (look, batería, hora, volumen) |
-| `muse/esp32/components/muse/avatar/` | La llama: pixel art dibujado por código y animado por partes, con pelajes y accesorios intercambiables (tres toques la cambian) |
+| `muse/esp32/components/muse/avatar/` | La llama: pixel art dibujado por código y animado por partes, con pelajes y 59 accesorios intercambiables |
 | `muse/tools/` | Grabación de la demo en el simulador |
 | `muse/UPSTREAM` | Commit del SDK de Meta sobre el que se aplica |
 | `muse/setup.sh` | Clona el SDK en esa versión, copia los archivos y aplica el parche |
