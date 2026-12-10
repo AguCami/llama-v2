@@ -130,25 +130,23 @@ void llama_animo_attention(void)
     update(true);
 }
 
-static void animo_task(void *arg)
+static uint32_t s_seq;
+
+/* Cada segundo (llama_gemini.c, la tarea del reloj). */
+void llama_animo_tick(void)
 {
-    (void)arg;
-    uint32_t seq = muse_state_happy_seq();
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        int64_t now = now_s();
-        if (now && (!s_fed || !s_att)) {   /* la primera vez: recien comida y mimada */
-            s_fed = s_fed ? s_fed : now;
-            s_att = s_att ? s_att : now;
-            save();
-        }
-        uint32_t q = muse_state_happy_seq();
-        if (q != seq) {   /* la tocaron (salta contenta): un mimo */
-            seq = q;
-            llama_animo_attention();
-        }
-        update(true);
+    int64_t now = now_s();
+    if (now && (!s_fed || !s_att)) {   /* la primera vez: recien comida y mimada */
+        s_fed = s_fed ? s_fed : now;
+        s_att = s_att ? s_att : now;
+        save();
     }
+    uint32_t q = muse_state_happy_seq();
+    if (q != s_seq) {   /* la tocaron (salta contenta): un mimo */
+        s_seq = q;
+        llama_animo_attention();
+    }
+    update(true);
 }
 
 void llama_animo_start(void)
@@ -156,7 +154,7 @@ void llama_animo_start(void)
     load();
     s_mood = compute();
     llama_avatar_set_mood(s_mood);
-    xTaskCreate(animo_task, "llama_animo", 3072, NULL, 2, NULL);
+    s_seq = muse_state_happy_seq();
 }
 
 /* ---- las funciones de Gemini ---------------------------------------------------- */

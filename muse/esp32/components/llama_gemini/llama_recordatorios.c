@@ -183,43 +183,39 @@ cJSON *llama_rec_tool(const char *name, const cJSON *args)
 
 /* ---- cuando llega la hora ------------------------------------------------------- */
 
-static void rec_task(void *arg)
+void llama_rec_tick(void)
 {
-    (void)arg;
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        if (!time_known()) {
+    if (!time_known()) {
+        return;
+    }
+    int64_t now = time(NULL);
+    char text[REC_TEXT] = "";
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool changed = false;
+    for (int i = 0; i < REC_MAX && !text[0]; i++) {
+        rec_t *e = &s_rec[i];
+        if (!e->when || e->when > now) {
             continue;
         }
-        int64_t now = time(NULL);
-        char text[REC_TEXT] = "";
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        bool changed = false;
-        for (int i = 0; i < REC_MAX && !text[0]; i++) {
-            rec_t *e = &s_rec[i];
-            if (!e->when || e->when > now) {
-                continue;
-            }
-            if (now - e->when < STALE_S) {
-                strlcpy(text, e->text, sizeof text);
-            }
-            if (e->daily) {
-                while (e->when <= now) {
-                    e->when += 24 * 3600;
-                }
-            } else {
-                memset(e, 0, sizeof *e);
-            }
-            changed = true;
+        if (now - e->when < STALE_S) {
+            strlcpy(text, e->text, sizeof text);
         }
-        if (changed) {
-            save();
+        if (e->daily) {
+            while (e->when <= now) {
+                e->when += 24 * 3600;
+            }
+        } else {
+            memset(e, 0, sizeof *e);
         }
-        xSemaphoreGive(s_lock);
-        if (text[0]) {
-            ESP_LOGI(TAG, "suena: %s", text);
-            llama_voice_announce(LLAMA_ANN_RECORDATORIO, text);
-        }
+        changed = true;
+    }
+    if (changed) {
+        save();
+    }
+    xSemaphoreGive(s_lock);
+    if (text[0]) {
+        ESP_LOGI(TAG, "suena: %s", text);
+        llama_voice_announce(LLAMA_ANN_RECORDATORIO, text);
     }
 }
 
@@ -227,7 +223,6 @@ void llama_rec_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
     load();
-    xTaskCreate(rec_task, "llama_rec", 3072, NULL, 3, NULL);
 }
 
 bool llama_rec_console(const char *line)

@@ -495,14 +495,34 @@ static bool session_ready(void)
 static void build_setup(void);
 
 /* Empieza a conectar (sin esperar); true si ya esta lista o en camino. */
+/* Por que fallo la ultima conexion (va abajo del error en pantalla). */
+static const char *s_begin_why;
+
+static bool session_try(void);
+
 static bool session_begin(void)
 {
     if (s_ws && !atomic_load(&s_stale)) {
         return true;
     }
+    if (session_try()) {
+        return true;
+    }
+    vTaskDelay(pdMS_TO_TICKS(400));   /* una vez mas: suele ser memoria justa */
+    return session_try();
+}
+
+static bool session_try(void)
+{
+    s_begin_why = NULL;
     session_close();
+    ESP_LOGI(TAG, "conectando: RAM interna libre %u (bloque %u), PSRAM %u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     build_setup();
     if (!s_setup) {
+        s_begin_why = "\n(sin memoria para armar la charla)";
         return false;
     }
     atomic_store(&s_stale, false);
@@ -522,11 +542,16 @@ static bool session_begin(void)
     };
     s_ws = esp_websocket_client_init(&cfg);
     if (!s_ws) {
+        ESP_LOGE(TAG, "websocket init fallo");
+        s_begin_why = "\n(sin memoria para la conexion)";
         return false;
     }
     esp_websocket_register_events(s_ws, WEBSOCKET_EVENT_ANY, on_ws, NULL);
     if (esp_websocket_client_start(s_ws) != ESP_OK) {
+        ESP_LOGE(TAG, "websocket start fallo (RAM interna %u)",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
         session_close();
+        s_begin_why = "\n(no pude arrancar la conexion)";
         return false;
     }
     return true;
@@ -632,7 +657,7 @@ static void talk(const muse_input_event_t *down)
         return;
     }
     if (!session_begin()) {
-        show_error("No pude conectar con Gemini", NULL);
+        show_error("No pude conectar con Gemini", s_begin_why);
         wait_release();
         return;
     }

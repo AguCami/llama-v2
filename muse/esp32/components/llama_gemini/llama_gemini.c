@@ -347,6 +347,27 @@ static bool console_line(const char *line)
     return llama_voice_console(line);
 }
 
+/* ---- el reloj: lo que corre cada tanto ------------------------------------------------ */
+
+static void reloj_task(void *arg)
+{
+    (void)arg;
+    for (unsigned n = 1;; n++) {
+        vTaskDelay(pdMS_TO_TICKS(250));
+        llama_timer_tick();
+        if (n % 4 == 0) {
+            llama_animo_tick();
+            llama_pet_tick();
+        }
+        if (n % 8 == 0) {
+            llama_rec_tick();
+        }
+        if (n % 20 == 0) {
+            llama_noche_tick();
+        }
+    }
+}
+
 /* ---- arranque ------------------------------------------------------------------------ */
 
 static void boot_task(void *arg)
@@ -364,6 +385,7 @@ static void boot_task(void *arg)
     llama_noche_start();
     llama_pet_start();
     llama_msg_start();
+    xTaskCreate(reloj_task, "llama_reloj", 4096, NULL, 3, NULL);
     ESP_LOGI(TAG, "listo. Wi-Fi en Ajustes, clave con >gemini.key=...");
     vTaskDelete(NULL);
 }

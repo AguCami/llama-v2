@@ -122,20 +122,16 @@ void llama_pet_xp(int pts, int why)
     }
 }
 
-static void pet_task(void *arg)
+void llama_pet_tick(void)
 {
-    (void)arg;
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        int l = s_level_up;
-        if (l && muse_state_mode(NULL) == MUSE_MODE_IDLE && !llama_voice_busy()) {
-            s_level_up = 0;
-            const char *p = llama_avatar_premio(l);
-            if (p) {
-                muse_state_set_caption("¡Nivel %d! Algo nuevo en la varita", l);
-            } else {
-                muse_state_set_caption("¡Subí al nivel %d!", l);
-            }
+    int l = s_level_up;
+    if (l && muse_state_mode(NULL) == MUSE_MODE_IDLE && !llama_voice_busy()) {
+        s_level_up = 0;
+        const char *p = llama_avatar_premio(l);
+        if (p) {
+            muse_state_set_caption("¡Nivel %d! Algo nuevo en la varita", l);
+        } else {
+            muse_state_set_caption("¡Subí al nivel %d!", l);
         }
     }
 }
@@ -149,7 +145,6 @@ void llama_pet_start(void)
         if (nvs_get_i32(h, "stars", &v) == ESP_OK) s_stars = v;
         nvs_close(h);
     }
-    xTaskCreate(pet_task, "llama_mascota", 3072, NULL, 2, NULL);
 }
 
 size_t llama_pet_prompt(char *out, size_t cap)

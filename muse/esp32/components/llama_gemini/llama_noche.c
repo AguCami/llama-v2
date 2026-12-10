@@ -82,24 +82,20 @@ size_t llama_noche_prompt(char *out, size_t cap)
     return (size_t)snprintf(out, cap, "Horario de dormir: a las %s a dormir y a las %s a despertarse.", a, b);
 }
 
-static void noche_task(void *arg)
+void llama_noche_tick(void)
 {
-    (void)arg;
-    int last = -1;
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        int m = min_now();
-        if (m < 0 || m == last) {
-            continue;
-        }
-        last = m;
-        if (s_dormir >= 0 && m == s_dormir) {
-            ESP_LOGI(TAG, "hora de dormir");
-            llama_voice_announce(LLAMA_ANN_NOCHE, "");
-        } else if (s_despertar >= 0 && m == s_despertar) {
-            ESP_LOGI(TAG, "hora de despertar");
-            llama_voice_announce(LLAMA_ANN_DIA, "");
-        }
+    static int last = -1;
+    int m = min_now();
+    if (m < 0 || m == last) {
+        return;
+    }
+    last = m;
+    if (s_dormir >= 0 && m == s_dormir) {
+        ESP_LOGI(TAG, "hora de dormir");
+        llama_voice_announce(LLAMA_ANN_NOCHE, "");
+    } else if (s_despertar >= 0 && m == s_despertar) {
+        ESP_LOGI(TAG, "hora de despertar");
+        llama_voice_announce(LLAMA_ANN_DIA, "");
     }
 }
 
@@ -112,7 +108,6 @@ void llama_noche_start(void)
         if (nvs_get_i16(h, "despertar", &v) == ESP_OK) s_despertar = v;
         nvs_close(h);
     }
-    xTaskCreate(noche_task, "llama_noche", 3072, NULL, 2, NULL);
 }
 
 static int parse(const cJSON *v)

@@ -103,6 +103,14 @@ bool llama_rec_console(const char *line);
 /* NULL si la funcion no es de recordatorios. */
 struct cJSON *llama_rec_tool(const char *name, const struct cJSON *args);
 
+/* Lo que corre cada tanto, todo en una sola tarea (llama_gemini.c): cada
+ * tarea propia se lleva RAM interna que hace falta para conectar. */
+void llama_timer_tick(void);   /* 250 ms */
+void llama_animo_tick(void);   /* 1 s */
+void llama_pet_tick(void);     /* 1 s */
+void llama_rec_tick(void);     /* 2 s */
+void llama_noche_tick(void);   /* 5 s */
+
 /* El animo: hambre y mimos (llama_animo.c). */
 enum { LLAMA_MOOD_FELIZ = 0, LLAMA_MOOD_HAMBRE = 1, LLAMA_MOOD_TRISTE = 2 };
 void llama_animo_start(void);

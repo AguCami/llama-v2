@@ -94,46 +94,43 @@ bool llama_timer_caption(char *out, size_t cap)
     return true;
 }
 
-static void timer_task(void *arg)
+/* Cada 250 ms (llama_gemini.c, la tarea del reloj). */
+void llama_timer_tick(void)
 {
-    (void)arg;
-    uint32_t ver = 0;
-    char last[64] = "";
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(250));
-        int s = left_s();
-        if (s < 0) {
-            last[0] = 0;
-            continue;
+    static uint32_t ver;
+    static char last[64];
+    int s = left_s();
+    if (s < 0) {
+        last[0] = 0;
+        return;
+    }
+    if (s == 0) {
+        char why[sizeof s_why];
+        portENTER_CRITICAL(&s_mux);
+        strlcpy(why, s_why, sizeof why);
+        s_end_us = 0;
+        portEXIT_CRITICAL(&s_mux);
+        ESP_LOGI(TAG, "termino: %s", why);
+        llama_pet_xp(5, LLAMA_XP_TEMPORIZADOR);
+        llama_voice_announce(LLAMA_ANN_TEMPORIZADOR, why);
+        return;
+    }
+    /* La cuenta abajo, solo con la llama quieta (no tapa lo que dice). */
+    if (muse_state_mode(NULL) == MUSE_MODE_IDLE && !llama_voice_busy()) {
+        char cap[64];
+        llama_timer_caption(cap, sizeof cap);
+        static char cur[64];
+        muse_state_caption(cur, sizeof cur, &ver);   /* solo copia si cambio */
+        if (strcmp(cap, last) || strcmp(cur, cap)) {
+            muse_state_set_caption("%s", cap);
+            strlcpy(last, cap, sizeof last);
         }
-        if (s == 0) {
-            char why[sizeof s_why];
-            portENTER_CRITICAL(&s_mux);
-            strlcpy(why, s_why, sizeof why);
-            s_end_us = 0;
-            portEXIT_CRITICAL(&s_mux);
-            ESP_LOGI(TAG, "termino: %s", why);
-            llama_pet_xp(5, LLAMA_XP_TEMPORIZADOR);
-            llama_voice_announce(LLAMA_ANN_TEMPORIZADOR, why);
-            continue;
-        }
-        /* La cuenta abajo, solo con la llama quieta (no tapa lo que dice). */
-        if (muse_state_mode(NULL) == MUSE_MODE_IDLE && !llama_voice_busy()) {
-            char cap[64];
-            llama_timer_caption(cap, sizeof cap);
-            static char cur[64];
-            muse_state_caption(cur, sizeof cur, &ver);   /* solo copia si cambio */
-            if (strcmp(cap, last) || strcmp(cur, cap)) {
-                muse_state_set_caption("%s", cap);
-                strlcpy(last, cap, sizeof last);
-            }
-            int el = s_total_s - s;
-            if (el > 0 && el % 20 == 0 && left_s() == s) {   /* de vez en cuando, un saltito */
-                static int hopped = -1;
-                if (hopped != el) {
-                    hopped = el;
-                    muse_state_make_happy();
-                }
+        int el = s_total_s - s;
+        if (el > 0 && el % 20 == 0 && left_s() == s) {   /* de vez en cuando, un saltito */
+            static int hopped = -1;
+            if (hopped != el) {
+                hopped = el;
+                muse_state_make_happy();
             }
         }
     }
@@ -141,7 +138,6 @@ static void timer_task(void *arg)
 
 void llama_timer_start(void)
 {
-    xTaskCreate(timer_task, "llama_timer", 3072, NULL, 3, NULL);
 }
 
 cJSON *llama_timer_tool(const char *name, const cJSON *args)
