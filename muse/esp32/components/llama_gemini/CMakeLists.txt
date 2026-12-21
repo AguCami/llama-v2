@@ -3,9 +3,7 @@
 set(srcs)
 if(CONFIG_LLAMA_GEMINI)
     list(APPEND srcs "llama_gemini.c" "llama_voice.c" "gemini_proto.c" "llama_ota.c"
-         "llama_recordatorios.c" "llama_animo.c" "llama_memoria.c" "llama_clima.c"
-         "llama_temporizador.c" "llama_noche.c" "llama_mascota.c" "llama_mensajes.c"
-         "llama_noticias.c" "noticias_rss.c")
+         "llama_recordatorios.c" "llama_animo.c" "llama_memoria.c")
 endif()
 
 idf_component_register(

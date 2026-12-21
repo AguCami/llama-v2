@@ -111,7 +111,6 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         llama_ota_net(false);
-        llama_msg_net(false);
         const wifi_event_sta_disconnected_t *d = data;
         if (!s_want) {
             return;
@@ -184,7 +183,6 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
         ESP_LOGI(TAG, "Wi-Fi conectado: " IPSTR, IP2STR(&e->ip_info.ip));
         start_sntp();
         llama_ota_net(true);
-        llama_msg_net(true);
     }
 }
 
@@ -339,33 +337,7 @@ static bool console_line(const char *line)
     if (llama_rec_console(line)) return true;
     if (llama_animo_console(line)) return true;
     if (llama_mem_console(line)) return true;
-    if (llama_timer_console(line)) return true;
-    if (llama_noche_console(line)) return true;
-    if (llama_pet_console(line)) return true;
-    if (llama_msg_console(line)) return true;
-    if (llama_noticias_console(line)) return true;
     return llama_voice_console(line);
-}
-
-/* ---- el reloj: lo que corre cada tanto ------------------------------------------------ */
-
-static void reloj_task(void *arg)
-{
-    (void)arg;
-    for (unsigned n = 1;; n++) {
-        vTaskDelay(pdMS_TO_TICKS(250));
-        llama_timer_tick();
-        if (n % 4 == 0) {
-            llama_animo_tick();
-            llama_pet_tick();
-        }
-        if (n % 8 == 0) {
-            llama_rec_tick();
-        }
-        if (n % 20 == 0) {
-            llama_noche_tick();
-        }
-    }
 }
 
 /* ---- arranque ------------------------------------------------------------------------ */
@@ -381,11 +353,6 @@ static void boot_task(void *arg)
     llama_rec_start();
     llama_animo_start();
     llama_mem_start();
-    llama_timer_start();
-    llama_noche_start();
-    llama_pet_start();
-    llama_msg_start();
-    xTaskCreate(reloj_task, "llama_reloj", 4096, NULL, 3, NULL);
     ESP_LOGI(TAG, "listo. Wi-Fi en Ajustes, clave con >gemini.key=...");
     vTaskDelete(NULL);
 }

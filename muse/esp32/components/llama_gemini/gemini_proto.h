@@ -25,7 +25,6 @@ typedef struct {
     const char *voice;        /* "Puck", "Kore", ... o NULL: la de la API */
     const char *instructions; /* la personalidad: systemInstruction */
     const char *looks;        /* los looks de la llama, para describir cambiar_look */
-    bool google_search;       /* buscar en Google (la clave tiene que tenerlo: facturacion) */
 } gp_setup_t;
 
 /* El primer mensaje de la sesion. Hay que liberarlo con free(). */

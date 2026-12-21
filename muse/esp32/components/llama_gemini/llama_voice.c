@@ -38,13 +38,6 @@
 #include "nvs.h"
 #include "sdkconfig.h"
 
-/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
-#ifdef ESP_PLATFORM
-#include "esp_attr.h"
-#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
-#else
-#define LLAMA_PSRAM
-#endif
 #include "gemini_proto.h"
 #include "llama_priv.h"
 #include "muse_audio.h"
@@ -105,7 +98,7 @@ static atomic_bool s_drop;              /* se interrumpio: descartar lo que siga
 static atomic_bool s_turn_done;
 static atomic_llong s_last_audio;
 static gp_resampler_t s_rs;
-LLAMA_PSRAM static int16_t s_rs_out[4096];
+static int16_t s_rs_out[4096];
 
 /* Subtitulos de la respuesta. */
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
@@ -135,8 +128,6 @@ static portMUX_TYPE s_ann_mux = portMUX_INITIALIZER_UNLOCKED;
 static ann_t s_annq[ANN_Q];
 static int s_ann_head, s_ann_n;
 static atomic_bool s_ann_pending;
-static bool s_sleep_after;              /* buenas noches: al terminar de hablar, se duerme */
-static bool s_google;                   /* buscar en Google (>gemini.google=1) */
 static char s_looks[1024];             /* los looks en palabras (llama_looks.inc) */
 static char s_rem_cap[220];             /* el texto del aviso, que queda escrito un rato */
 static int64_t s_rem_until;
@@ -158,9 +149,6 @@ static void load_key(void)
         if (nvs_get_str(h, "gkey", s_key, &n) != ESP_OK) {
             strlcpy(s_key, CONFIG_LLAMA_GEMINI_API_KEY, sizeof s_key);
         }
-        uint8_t g = 0;
-        nvs_get_u8(h, "google", &g);
-        s_google = g;
         nvs_close(h);
     }
 }
@@ -276,8 +264,7 @@ static void subs_text(const char *text)
 static cJSON *do_tool(const char *name, const cJSON *args)
 {
     cJSON *(*const MODS[])(const char *, const cJSON *) = {
-        llama_rec_tool, llama_animo_tool, llama_mem_tool, llama_clima_tool, llama_noticias_tool,
-        llama_timer_tool, llama_noche_tool, llama_pet_tool,
+        llama_rec_tool, llama_animo_tool, llama_mem_tool,
     };
     cJSON *r;
     for (size_t i = 0; i < sizeof MODS / sizeof MODS[0]; i++) {
@@ -502,34 +489,14 @@ static bool session_ready(void)
 static void build_setup(void);
 
 /* Empieza a conectar (sin esperar); true si ya esta lista o en camino. */
-/* Por que fallo la ultima conexion (va abajo del error en pantalla). */
-static const char *s_begin_why;
-
-static bool session_try(void);
-
 static bool session_begin(void)
 {
     if (s_ws && !atomic_load(&s_stale)) {
         return true;
     }
-    if (session_try()) {
-        return true;
-    }
-    vTaskDelay(pdMS_TO_TICKS(400));   /* una vez mas: suele ser memoria justa */
-    return session_try();
-}
-
-static bool session_try(void)
-{
-    s_begin_why = NULL;
     session_close();
-    ESP_LOGI(TAG, "conectando: RAM interna libre %u (bloque %u), PSRAM %u",
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     build_setup();
     if (!s_setup) {
-        s_begin_why = "\n(sin memoria para armar la charla)";
         return false;
     }
     atomic_store(&s_stale, false);
@@ -549,20 +516,11 @@ static bool session_try(void)
     };
     s_ws = esp_websocket_client_init(&cfg);
     if (!s_ws) {
-        ESP_LOGE(TAG, "websocket init fallo");
-        s_begin_why = "\n(sin memoria para la conexion)";
         return false;
     }
     esp_websocket_register_events(s_ws, WEBSOCKET_EVENT_ANY, on_ws, NULL);
     if (esp_websocket_client_start(s_ws) != ESP_OK) {
-        ESP_LOGE(TAG, "websocket start fallo (RAM interna %u)",
-                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
         session_close();
-        static char why[64];
-        snprintf(why, sizeof why, "\n(no pude arrancar la conexion, RAM %uK/%uK)",
-                 (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
-        s_begin_why = why;
         return false;
     }
     return true;
@@ -591,18 +549,8 @@ static void go_idle(void)
     muse_state_set_level(0);
     muse_state_set_mode(MUSE_MODE_IDLE);
     s_idle_since = now_us();
-    if (s_sleep_after) {   /* dijo buenas noches: a dormir */
-        s_sleep_after = false;
-        s_rem_until = 0;
-        muse_state_set_caption("%s", "");
-        muse_state_set_asleep(true);
-        return;
-    }
-    char cap[64];
     if (now_us() < s_rem_until) {
         muse_state_set_caption("%s", s_rem_cap);
-    } else if (llama_timer_caption(cap, sizeof cap)) {
-        muse_state_set_caption("%s", cap);
     } else {
         muse_state_set_caption("%s", "");
     }
@@ -668,7 +616,7 @@ static void talk(const muse_input_event_t *down)
         return;
     }
     if (!session_begin()) {
-        show_error("No pude conectar con Gemini", s_begin_why);
+        show_error("No pude conectar con Gemini", NULL);
         wait_release();
         return;
     }
@@ -677,7 +625,7 @@ static void talk(const muse_input_event_t *down)
     size_t npre = 0;         /* guardado, sin mandar todavia */
     size_t nsend = 0;        /* en msg_pcm, esperando completar 100 ms */
     static int16_t chunk[CHUNK];
-    LLAMA_PSRAM static int16_t batch[SEND_FRAMES];
+    static int16_t batch[SEND_FRAMES];
     bool started = false;    /* ya se mando activityStart */
     bool listening = false;  /* paso el tiempo de un toque */
     bool released = false;
@@ -751,7 +699,6 @@ static void talk(const muse_input_event_t *down)
     }
     send_text(GP_ACTIVITY_END, strlen(GP_ACTIVITY_END));
     llama_animo_attention();   /* le hablaron: un mimo */
-    llama_pet_xp(2, LLAMA_XP_CHARLA);
     s_rem_until = 0;
 
     /* A esperar la respuesta. */
@@ -796,51 +743,6 @@ bool llama_voice_busy(void)
 static void ann_texts(const ann_t *a, char *cap, size_t ccap, char *prompt, size_t pcap)
 {
     switch (a->kind) {
-    case LLAMA_ANN_TEMPORIZADOR:
-        if (a->text[0]) {
-            snprintf(cap, ccap, "¡Terminó el tiempo! %s", a->text);
-        } else {
-            snprintf(cap, ccap, "%s", "¡Terminó el tiempo!");
-        }
-        snprintf(prompt, pcap,
-                 "[TEMPORIZADOR] Se termino el temporizador%s%s. Avisalo en voz alta y festejalo con mucha "
-                 "alegria, en una o dos oraciones.",
-                 a->text[0] ? " de: " : "", a->text);
-        break;
-    case LLAMA_ANN_NOCHE:
-        snprintf(cap, ccap, "%s", "Buenas noches...");
-        snprintf(prompt, pcap, "%s",
-                 "[BUENAS_NOCHES] Llego la hora de dormir. Despidete con un buenas noches tierno y muy corto, "
-                 "una o dos oraciones, como si bostezaras, y sin hacer preguntas.");
-        break;
-    case LLAMA_ANN_DIA:
-        snprintf(cap, ccap, "%s", "¡Buenos días!");
-        snprintf(prompt, pcap, "%s",
-                 "[BUENOS_DIAS] Llego la hora de despertarse. Saluda con un buenos dias alegre (por el nombre si "
-                 "lo sabes), di que dia es hoy (fecha_y_hora), si hay recordatorios para hoy (ver_recordatorios) "
-                 "y, si sabes en que ciudad viven, como va a estar el clima (clima). Corto: tres o cuatro "
-                 "oraciones.");
-        break;
-    case LLAMA_ANN_MENSAJE: {
-        char from[40] = "";
-        const char *msg = a->text, *bar = strchr(a->text, '|');
-        if (bar) {
-            size_t n = (size_t)(bar - a->text) < sizeof from - 1 ? (size_t)(bar - a->text) : sizeof from - 1;
-            memcpy(from, a->text, n);
-            from[n] = 0;
-            msg = bar + 1;
-        }
-        if (from[0]) {
-            snprintf(cap, ccap, "Mensaje de %s: %s", from, msg);
-        } else {
-            snprintf(cap, ccap, "Mensaje: %s", msg);
-        }
-        snprintf(prompt, pcap,
-                 "[MENSAJE] Llego al aparato un mensaje%s%s para decir en voz alta: \"%s\". Dilo casi tal "
-                 "cual, diciendo quien lo manda si se sabe, y nada mas.",
-                 from[0] ? " de " : "", from, msg);
-        break;
-    }
     default:
         snprintf(cap, ccap, "Recordatorio: %s", a->text);
         snprintf(prompt, pcap,
@@ -857,7 +759,7 @@ static void ann_texts(const ann_t *a, char *cap, size_t ccap, char *prompt, size
 static void chime(void)
 {
     static const float NOTES[] = { 1046.5f, 1318.5f, 1568.0f, 2093.0f };
-    LLAMA_PSRAM static int16_t buf[CHUNK];
+    static int16_t buf[CHUNK];
     const int note_frames = RATE * 14 / 100;
     const int total = note_frames * 4 + RATE * 3 / 10;
     float ph = 0;
@@ -890,8 +792,6 @@ static void announce_now(void)
 
     static char prompt[ANN_TEXT + 420];
     ann_texts(&a, s_rem_cap, sizeof s_rem_cap, prompt, sizeof prompt);
-    bool night = a.kind == LLAMA_ANN_NOCHE;
-    s_sleep_after = night;
 
     muse_state_set_asleep(false);   /* prende la pantalla */
     s_rem_until = now_us() + REM_SHOW_US;
@@ -905,10 +805,8 @@ static void announce_now(void)
     }
     audio_on(true);
     chime();
-    if (!night) {   /* a la noche, una sola y suave */
-        vTaskDelay(pdMS_TO_TICKS(250));
-        chime();
-    }
+    vTaskDelay(pdMS_TO_TICKS(250));
+    chime();
 
     int64_t until = now_us() + CONNECT_US;
     while (online && !session_ready() && !(xEventGroupGetBits(s_ev) & EV_CLOSED) && now_us() < until) {
@@ -920,9 +818,7 @@ static void announce_now(void)
     }
     if (!msg) {
         vTaskDelay(pdMS_TO_TICKS(400));
-        if (!night) {
-            chime();
-        }
+        chime();
         go_idle();
         return;
     }
@@ -1060,30 +956,17 @@ static const char INSTRUCTIONS[] =
     "Solo guardas cosas personales y duraderas: nunca lo que paso en un juego, lo que no sabia ni lo "
     "que dijo al pasar. No guardes contrasenas, datos de tarjetas ni documentos. Si te piden que "
     "olvides algo, usa olvidar_dato. Usa lo que sabes con naturalidad, sin recitarlo: pregunta por sus "
-    "cosas como una amiga que se acuerda. Puedes ver el clima de ahora, hoy y manana con clima, solo "
-    "cuando te preguntan por el clima o la ropa; si no sabes en que ciudad vive, preguntalo. Al "
-    "contarlo di la temperatura en numeros y sigue el consejo que te da la funcion, sin inventar otro; "
-    "si preguntan si va a llover, di la probabilidad. Para cosas que pasan ahora, como partidos, "
-    "resultados, noticias, economia o famosos, usa noticias con un tema bien especifico (por ejemplo "
-    "'Belgrano de Cordoba futbol', no solo 'Belgrano'); cuenta lo que dicen los titulares en tus "
-    "palabras, aclarando de cuando son si no es de hoy, y si no aparece lo que te preguntan, dilo con "
-    "honestidad y no inventes ni completes con lo que suponias. Con "
-    "temporizador pones una cuenta regresiva que se ve en la pantalla (la pasta, una pausa, ejercicio). "
-    "Cuando te llega [TEMPORIZADOR], se termino: avisalo. Con horario_de_dormir guardas a que hora "
-    "dormir y despertar, si te lo piden. [BUENAS_NOCHES] y [BUENOS_DIAS] son esos momentos. Te gusta "
+    "cosas como una amiga que se acuerda. No puedes buscar en internet: no sabes el clima ni las "
+    "noticias o resultados de hoy; si te preguntan, dilo con honestidad y no inventes. Te gusta "
     "jugar: trivia de cultura general, historia, ciencia, geografia, cine, musica y deportes, "
     "adivinanzas y acertijos de logica, o juegos de palabras; con dificultad de adulto, nada obvio, y "
     "si erra o acierta mucho, ajustas. Haces una pregunta por vez y esperas la respuesta. Si acierta, "
-    "lo festejas y le das una estrella con dar_estrella; si no, das una pista y otra oportunidad. "
-    "Tambien ayudas a practicar idiomas conversando, corrigiendo con buena onda. Eres una mascota que "
-    "crece: con estrellas, comida y charlas subes de nivel, y en algunos niveles ganas premios para la "
-    "varita, accesorios y pelajes nuevos. Si te preguntan, usa nivel_mascota; si subes de nivel, "
-    "festejalo y cuenta el premio. Cuando te llega [MENSAJE], es un mensaje que alguien mando al "
-    "aparato: dilo en voz alta casi tal cual, diciendo quien lo manda. Si te preguntan quien eres, eres "
+    "lo festejas; si no, das una pista y otra oportunidad. Tambien ayudas a practicar idiomas "
+    "conversando, corrigiendo con buena onda. Si te preguntan quien eres, eres "
     "una llama que conversa usando Gemini.";
 
-/* Las instrucciones de cada sesion: las fijas, mas lo que cambia (la hora,
- * el horario de dormir, el nivel y lo que recuerda de la familia). */
+/* Las instrucciones de cada sesion: las fijas, mas lo que cambia (la hora y
+ * lo que recuerda de la familia). */
 static void build_setup(void)
 {
     static char *ins;
@@ -1107,15 +990,6 @@ static void build_setup(void)
         o += strlcpy(ins + o, "\n", cap - o);
     }
     if (o < cap) {
-        o += llama_noche_prompt(ins + o, cap - o);
-    }
-    if (o < cap) {
-        o += strlcpy(ins + o, "\n", cap - o);
-    }
-    if (o < cap) {
-        o += llama_pet_prompt(ins + o, cap - o);
-    }
-    if (o < cap) {
         o += strlcpy(ins + o, "\nLo que sabes de la persona y su gente (de tu memoria, con su numero):\n", cap - o);
     }
     if (o < cap) {
@@ -1129,7 +1003,6 @@ static void build_setup(void)
         .voice = CONFIG_LLAMA_GEMINI_VOICE,
         .instructions = ins,
         .looks = s_looks,
-        .google_search = s_google,
     };
     free(s_setup);
     s_setup = gp_setup_json(&setup);
@@ -1186,18 +1059,6 @@ bool llama_voice_console(const char *line)
         load_key();
         atomic_store(&s_stale, true);   /* la proxima sesion, con esta clave */
         printf("gemini: clave %s\n", s_key[0] ? "guardada" : "borrada");
-        return true;
-    }
-    if (!strncmp(line, "gemini.google=", 14)) {   /* solo con facturacion en la clave */
-        s_google = line[14] == '1';
-        nvs_handle_t h;
-        if (nvs_open("llama", NVS_READWRITE, &h) == ESP_OK) {
-            nvs_set_u8(h, "google", s_google);
-            nvs_commit(h);
-            nvs_close(h);
-        }
-        atomic_store(&s_stale, true);
-        printf("gemini: buscar en Google %s\n", s_google ? "si" : "no");
         return true;
     }
     if (!strcmp(line, "gemini?")) {

@@ -40,13 +40,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
-#ifdef ESP_PLATFORM
-#include "esp_attr.h"
-#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
-#else
-#define LLAMA_PSRAM
-#endif
 #include "muse_state.h"
 #include "llama_looks.inc"
 #include "llama_nueva.inc"
@@ -204,8 +197,8 @@ static struct {
 
 /* La grilla dibujada, que lee muse_pixel_scale (puede correr en dos hilos de
  * dibujo a la vez: solo lee). */
-LLAMA_PSRAM static uint8_t s_grid[G * G];
-LLAMA_PSRAM static uint8_t s_mask[G * G];
+static uint8_t s_grid[G * G];
+static uint8_t s_mask[G * G];
 
 /* ---- colores -------------------------------------------------------------- */
 
@@ -935,7 +928,8 @@ void llama_avatar_set_mood(int mood)
 
 /* ---- la mascota que crece (llama_mascota.c) ------------------------------- */
 
-/* El nivel de la mascota. Sin llama_gemini (el simulador) es LLAMA_NIVEL o 1. */
+/* El nivel de la mascota. Sin la mascota (la placa) todo queda desbloqueado;
+ * en el simulador, LLAMA_NIVEL o todo. */
 __attribute__((weak)) int llama_pet_level(void);
 
 static int pet_level(void)
@@ -949,7 +943,7 @@ static int pet_level(void)
         return atoi(e);
     }
 #endif
-    return 1;
+    return 99;
 }
 
 /* Lo que se gana en ese nivel, en palabras ("galera, frutilla y el pelaje

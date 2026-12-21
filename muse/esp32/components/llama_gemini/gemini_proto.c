@@ -208,42 +208,6 @@ char *gp_setup_json(const gp_setup_t *s)
     prop(pp, "reemplaza", "INTEGER", "Numero de un dato viejo que este corrige (opcional).");
     f = fn(decls, "olvidar_dato", "Borra un dato de la memoria por su numero.");
     prop(params(f), "numero", "INTEGER", "El numero del dato; 0 borra todo.");
-    f = fn(decls, "clima", "El clima de ahora, de hoy y de manana en un lugar (temperatura, cielo y lluvia).");
-    prop(params(f), "lugar", "STRING",
-         "Ciudad y pais, por ejemplo 'Cordoba, Argentina'. Si se omite, el ultimo lugar que se pidio.");
-    f = fn(decls, "noticias",
-           "Busca las noticias mas recientes de un tema (resultados de partidos, actualidad, economia, "
-           "espectaculos): titulares con su resumen, fuente y hace cuanto salieron.");
-    prop(params(f), "tema", "STRING",
-         "Que buscar, con palabras que identifiquen bien el tema, por ejemplo 'Belgrano de Cordoba futbol' "
-         "o 'dolar blue'. Vacio: lo principal de Argentina.");
-    f = fn(decls, "temporizador",
-           "Pone una cuenta regresiva que se ve en la pantalla; al terminar suena y la llama avisa. Solo uno a "
-           "la vez: uno nuevo reemplaza al anterior.");
-    pp = params(f);
-    prop(pp, "minutos", "NUMBER", "Minutos.");
-    prop(pp, "segundos", "NUMBER", "Segundos (se suman a los minutos).");
-    prop(pp, "motivo", "STRING", "Para que es, en una o dos palabras ('dientes', 'ordenar').");
-    params(fn(decls, "cancelar_temporizador", "Saca el temporizador."));
-    params(fn(decls, "ver_temporizador", "Cuanto le falta al temporizador."));
-    f = fn(decls, "horario_de_dormir",
-           "Guarda a que hora la llama se va a dormir y a que hora se despierta todos los dias. De noche no "
-           "conversa; a la manana saluda.");
-    pp = params(f);
-    prop(pp, "dormir", "STRING", "Hora de dormir, HH:MM en formato 24 h.");
-    prop(pp, "despertar", "STRING", "Hora de despertarse, HH:MM en formato 24 h.");
-    params(fn(decls, "quitar_horario_de_dormir", "Saca el horario de dormir."));
-    f = fn(decls, "dar_estrella",
-           "Le da una estrella a la persona por acertar en un juego o aprender algo; la llama suma puntos.");
-    prop(params(f), "motivo", "STRING", "Por que la gano, corto.");
-    params(fn(decls, "nivel_mascota",
-              "El nivel de la llama como mascota, sus estrellas, los premios ganados y el proximo premio."));
-
-    if (s->google_search) {
-        cJSON *gs = cJSON_CreateObject();
-        cJSON_AddObjectToObject(gs, "googleSearch");
-        cJSON_AddItemToArray(tools, gs);
-    }
 
     /* El boton marca cuando habla la persona: sin deteccion automatica. */
     cJSON *rt = cJSON_AddObjectToObject(setup, "realtimeInputConfig");

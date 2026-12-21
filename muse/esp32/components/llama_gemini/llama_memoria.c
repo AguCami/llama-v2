@@ -17,13 +17,6 @@
 #include "freertos/semphr.h"
 #include "nvs.h"
 
-/* Buffers grandes en PSRAM: la RAM interna hace falta para conectar. */
-#ifdef ESP_PLATFORM
-#include "esp_attr.h"
-#define LLAMA_PSRAM EXT_RAM_BSS_ATTR
-#else
-#define LLAMA_PSRAM
-#endif
 #include "llama_priv.h"
 
 static const char *TAG = "llama.mem";
@@ -149,7 +142,7 @@ cJSON *llama_mem_tool(const char *name, const cJSON *args)
 bool llama_mem_console(const char *line)
 {
     if (!strcmp(line, "mem?")) {
-        LLAMA_PSRAM static char buf[MEM_MAX * (MEM_TEXT + 6)];
+        static char buf[MEM_MAX * (MEM_TEXT + 6)];
         llama_mem_prompt(buf, sizeof buf);
         printf("%s", buf[0] ? buf : "mem: nada\n");
         return true;
