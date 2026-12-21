@@ -200,11 +200,11 @@ char *gp_setup_json(const gp_setup_t *s)
               "Como esta la llama: contenta, con hambre o triste, y hace cuantas horas no come o no le hacen "
               "mimos."));
     f = fn(decls, "recordar_dato",
-           "Guarda en la memoria de la llama algo importante y duradero que le contaron de la familia "
-           "(nombres, edades, cumpleanos, mascotas, gustos, la escuela, en que ciudad viven). Lo sigue sabiendo "
-           "en las proximas charlas.");
+           "Guarda en la memoria de la llama algo importante y duradero de la persona adulta con la que "
+           "habla o de su gente (nombres, cumpleanos, trabajo, pareja, mascotas, gustos, equipo, en que ciudad "
+           "vive, proyectos). Lo sigue sabiendo en las proximas charlas.");
     pp = params(f);
-    prop(pp, "dato", "STRING", "Una frase corta en tercera persona, por ejemplo 'Tomi tiene 6 anos'.");
+    prop(pp, "dato", "STRING", "Una frase corta en tercera persona, por ejemplo 'Agus es hincha de Belgrano' o 'el perro de Agus se llama Rocco'.");
     prop(pp, "reemplaza", "INTEGER", "Numero de un dato viejo que este corrige (opcional).");
     f = fn(decls, "olvidar_dato", "Borra un dato de la memoria por su numero.");
     prop(params(f), "numero", "INTEGER", "El numero del dato; 0 borra todo.");

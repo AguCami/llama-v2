@@ -1,5 +1,5 @@
 /*
- * La memoria de la llama: lo que le cuentan de la familia ("me llamo Tomi",
+ * La memoria de la llama: lo que le cuenta la persona ("me llamo Agus",
  * "mi perro se llama Rocky", "cumplo anios el 3 de mayo").
  *
  * Gemini lo guarda con recordar_dato y lo borra con olvidar_dato. Se guarda

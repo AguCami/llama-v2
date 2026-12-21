@@ -746,8 +746,8 @@ static void ann_texts(const ann_t *a, char *cap, size_t ccap, char *prompt, size
     default:
         snprintf(cap, ccap, "Recordatorio: %s", a->text);
         snprintf(prompt, pcap,
-                 "[RECORDATORIO] Llego la hora de este recordatorio; avisalo ahora en voz alta, alegre y en "
-                 "una o dos oraciones: %s",
+                 "[RECORDATORIO] Llego la hora de este recordatorio; avisalo ahora en voz alta, de vos, "
+                 "con naturalidad y en una o dos oraciones: %s",
                  a->text);
         break;
     }
