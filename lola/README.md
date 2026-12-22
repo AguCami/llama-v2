@@ -17,6 +17,7 @@ La animación completa está en [`docs/lola.gif`](docs/lola.gif).
 - [x] Gestos: yoga (estirarse), pancita, patas en la pantalla
 - [x] Vista interactiva (`web/`)
 - [x] Lola real: vista interactiva hecha con videos (`real/`)
+- [x] Lola en dibujo animado, calcada de esos videos (`dibujo/`)
 - [ ] Juego y firmware para la placa
 
 ## Para retomar
@@ -39,7 +40,8 @@ La animación completa está en [`docs/lola.gif`](docs/lola.gif).
 | `tools/mkpreview.py` | Genera `docs/poses.png` |
 | `tools/mkweb.py` | Genera los cuadros de la vista interactiva (`web/`) y `docs/lola.gif` |
 | `tools/video.py` | Recorta a Lola del fondo verde y retoca la panza |
-| `tools/mkvideo.py` | Arma `real/` a partir de los videos (`python3 lola/tools/mkvideo.py CARPETA`) |
+| `tools/mkvideo.py` | Arma `real/` a partir de los videos (`python3 lola/tools/mkvideo.py CARPETA`); con `--dibujo`, `dibujo/` |
+| `tools/dibujo.py`, `tools/ojos.py` | Estilo de dibujo animado y seguimiento de los ojos |
 
 ```bash
 pip install numpy scipy pillow opencv-python-headless

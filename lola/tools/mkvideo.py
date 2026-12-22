@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Arma lola/real/ (un atlas WebP por accion) con los videos de Lola.
 
-Uso: python3 mkvideo.py CARPETA   con quieta.mp4, panza.mp4, yogaB.mp4,
+Uso: python3 mkvideo.py CARPETA [--dibujo]   con quieta.mp4, panza.mp4, yogaB.mp4,
 vidrio.mp4, pasear.mp4, sentarse.mp4, comer.mp4 y dormir.mp4 (1280x720, verde).
+Con --dibujo la convierte en dibujo animado y escribe lola/dibujo/.
 Los videos no se guardan en el repositorio.
 """
 import json
@@ -13,10 +14,14 @@ from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
 
+import dibujo
+import ojos
 import video as V
 
+cv2.setNumThreads(1)             # ya se reparte en procesos
 W, H, COLS = 300, 355, 8
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'real')
+DIBUJO = '--dibujo' in sys.argv
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'dibujo' if DIBUJO else 'real')
 Z0 = .46                         # acercamiento con Lola parada
 FEET = 292                       # renglon de pantalla donde apoya
 
@@ -54,7 +59,8 @@ def cut(job):
     col, al = V.recortar(V.tapar(name, j, im))
     b = caja(al)
     ax = (al.sum(0) * np.arange(al.shape[1])).sum() / al.sum()
-    return np.dstack([col, al * 255]).clip(0, 255).astype(np.uint8), b, ax
+    return np.dstack([col, al * 255]).clip(0, 255).astype(np.uint8), b, ax, \
+        ojos.buscar(os.path.dirname(path), name, j, im) if DIBUJO else []
 
 
 def fondo(z, fx, night=0.0, scroll=0.0, up=0.0):
@@ -77,7 +83,7 @@ def fondo(z, fx, night=0.0, scroll=0.0, up=0.0):
 
 
 def compose(job):
-    rgba, s, ax, ay, z, fx, night, plate, scroll, bottom, shadow, up = job
+    rgba, s, ax, ay, z, fx, night, plate, scroll, bottom, shadow, up, eyes = job
     im = fondo(z, fx, night, scroll, up)
     k = z * s
     if bottom is not None:
@@ -87,8 +93,16 @@ def compose(job):
     M = np.array([[k, 0, W / 2 - fx * z - ax * k], [0, k, ty]], np.float32)
     pre = rgba.astype(np.float32); pre[..., :3] *= pre[..., 3:] / 255
     # promediar antes de achicar, para que el pelo no titile
-    pre = cv2.GaussianBlur(pre, (0, 0), max(.01, .42 / k))
-    d = cv2.warpAffine(pre, M, (W, H), flags=cv2.INTER_LINEAR)
+    q = 2 if DIBUJO else 1
+    pre = cv2.GaussianBlur(pre, (0, 0), max(.01, .42 / k / q))
+    d = cv2.warpAffine(pre, M * q, (W * q, H * q), flags=cv2.INTER_LINEAR)
+    if DIBUJO:
+        c, a = dibujo.dibujar(d[..., :3] / np.maximum(d[..., 3:] / 255, .02), d[..., 3] / 255)
+        c = c.astype(np.uint8).copy()
+        for ex, ey, er in eyes:
+            dibujo.ojo(c, (ex * k + M[0, 2]) * 2, (ey * k + M[1, 2]) * 2, max(er * k * 2.2, 7.0))
+        d = np.dstack([c * a[..., None], a * 255]).astype(np.float32)
+        d = cv2.resize(d, (W, H), interpolation=cv2.INTER_AREA)
     al = d[..., 3:] / 255
     if shadow:
         flat = cv2.warpAffine(al[..., 0], np.array([[1, 0, 0], [0, .13, (FEET - up - 3) * .87]], np.float32), (W, H))
@@ -192,7 +206,7 @@ def main(src):
                     scroll = -170.0 * max(1, round(len(loop) / 7)) * (i - len(ent)) / len(loop)
                 jobs.append((need[k][0], s, ax, feet, z, fx, t if name == 'dormir' else 0, t if name == 'comer' else 0,
                              scroll, True if name == 'vidrio' else None, name != 'vidrio',
-                             48 * t if name in ('panza', 'dormir') else 0))
+                             48 * t if name in ('panza', 'dormir') else 0, need[k][3]))
         frames = list(ex.map(_go, [(PLATE, j) for j in jobs], chunksize=6))
     total = 0
     for name, (ne, nl, ns, at) in spans.items():
