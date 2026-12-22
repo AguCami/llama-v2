@@ -1,6 +1,8 @@
 """Retoques de textura pintados sobre la malla: almohadillas y ojos cerrados."""
 import numpy as np
 
+from rig import IDX, K, rot
+
 
 def texel_map(P, UV, F, faces, size):
     """Para las caras dadas: filas, columnas y posicion 3D de cada texel."""
@@ -26,62 +28,65 @@ def texel_map(P, UV, F, faces, size):
 
 PAD = np.array([92, 66, 68])
 
-# Centro de cada ojo sobre la malla en reposo (la cabeza viene girada 36 grados).
-EYES = ((0.025, 1.405, 0.757), (0.160, 1.403, 0.646))
-SIDE = np.array([0.809, 0.0, -0.588])
+# Centro de cada ojo sobre la malla en reposo.
+EYES = ((-0.063, 1.063), (0.074, 1.063))
+def _normals(P, F):
+    n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
 def paint_pads(rig):
-    P, F = rig.P, rig.F
-    c = P[F].mean(1)
-    n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    sole = np.flatnonzero((c[:, 1] < 0.05) & (n[:, 1] < -0.25))
-    tex = rig.tex
-    r, k, p = texel_map(P, rig.UV, F, sole, tex.shape[0])
-    for front in (True, False):
-        for left in (True, False):
-            m = ((p[:, 2] > 0) == front) & ((p[:, 0] > -0.03) == left)
-            q = p[m]
-            x0, x1 = np.percentile(q[:, 0], [2, 98])
-            z0, z1 = np.percentile(q[:, 2], [2, 98])
-            u = (q[:, 0] - (x0 + x1) / 2) / ((x1 - x0) / 2)      # -1..1
-            v = (q[:, 2] - z0) / (z1 - z0)                       # 0 talon..1 dedos
-            # almohadilla central con forma de trebol y cuatro dedos
-            on = (u / .52) ** 2 + ((v - .38 + .10 * np.abs(u)) / .20) ** 2 < 1
-            for du, dv in ((-.66, .66), (-.24, .82), (.24, .82), (.66, .66)):
-                on |= ((u - du) / .19) ** 2 + ((v - dv) / .11) ** 2 < 1
-            tex[r[m][on], k[m][on]] = PAD
+    """Almohadillas, en los ejes de cada pata: en reposo una viene doblada."""
+    P, F, tex = rig.P, rig.F, rig.tex
+    n = _normals(P, F)
+    main = rig.W.argmax(1)[rig.inv][F[:, 0]]
+    for name in ('paw_l', 'paw_r', 'foot_l', 'foot_r'):
+        t = rot('x', 12) @ [0, 0, 1.0] if name == 'paw_l' else np.array([0, 0, 1.0])
+        down = np.array([0, -t[2], t[1]])
+        own = np.flatnonzero((main == IDX[name]) & (n @ down > .35))
+        c = P[F[own]].mean(1) @ down
+        own = own[c > c.max() - .06]
+        r, k, p = texel_map(P, rig.UV, F, own, tex.shape[0])
+        a, b = p[:, 0], p @ t
+        x0, x1 = np.percentile(a, [2, 98])
+        z0, z1 = np.percentile(b, [2, 98])
+        u = (a - (x0 + x1) / 2) / ((x1 - x0) / 2)            # -1..1
+        v = (b - z0) / (z1 - z0)                             # 0 talon..1 dedos
+        # almohadilla central con forma de trebol y cuatro dedos
+        on = (u / .52) ** 2 + ((v - .38 + .10 * np.abs(u)) / .20) ** 2 < 1
+        for du, dv in ((-.66, .66), (-.24, .82), (.24, .82), (.66, .66)):
+            on |= ((u - du) / .19) ** 2 + ((v - dv) / .11) ** 2 < 1
+        tex[r[on], k[on]] = PAD
 
 
 def paint_belly(rig):
     """Pancita rosada: el modelo salio de una foto de pie y ahi no se veia."""
-    P, F, tex = rig.P, rig.F, rig.tex
+    P, F, tex = rig.P / K, rig.F, rig.tex
     c = P[F].mean(1)
-    n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    fs = np.flatnonzero((c[:, 1] > 0.55) & (c[:, 1] < 0.88) & (n[:, 1] < -0.1) &
-                        (c[:, 2] > -0.48) & (c[:, 2] < 0.28))
+    n = _normals(P, F)
+    fs = np.flatnonzero((c[:, 1] > .40) & (c[:, 1] < .70) & (n[:, 1] < -.1) &
+                        (np.abs(c[:, 0]) < .16) & (c[:, 2] > -.40) & (c[:, 2] < .56))
     r, k, p = texel_map(P, rig.UV, F, fs, tex.shape[0])
-    d = ((p[:, 0] + 0.03) / 0.115) ** 2 + ((p[:, 2] + 0.16) / 0.27) ** 2
-    a = np.clip((1.0 - d) / 0.45, 0, 1)[:, None] * 0.9
-    tex[r, k] = (tex[r, k] * (1 - a) + np.array([247, 222, 214]) * a).astype(np.uint8)
+    z = p[:, 2]
+    d = (p[:, 0] / .115) ** 2 + np.clip((-.09 - z) / .27, 0, 9) ** 2 + np.clip((z - .42) / .14, 0, 9) ** 2
+    a = np.clip((1.0 - d) / 0.55, 0, 1)[:, None] * 0.85
+    t = np.clip((z + .05) / .30, 0, 1)[:, None]              # rosada atras, blanca en el pecho
+    col = np.array([236, 208, 194]) * (1 - t) + np.array([238, 234, 228]) * t
+    tex[r, k] = (tex[r, k] * (1 - a) + col * a).astype(np.uint8)
 
 
 def closed_eyes(rig):
     """Copia de la textura con los parpados bajos."""
-    P, F = rig.P, rig.F
+    P, F = rig.P / K, rig.F
     tex = rig.tex.copy()
     c = P[F].mean(1)
-    for e in EYES:
-        e = np.array(e)
-        fs = np.flatnonzero(np.linalg.norm(c - e, axis=1) < 0.07)
+    n = _normals(P, F)
+    for x, y in EYES:
+        fs = np.flatnonzero((np.hypot(c[:, 0] - x, c[:, 1] - y) < .06) & (c[:, 2] > .72) & (n[:, 2] > 0))
         r, k, p = texel_map(P, rig.UV, F, fs, tex.shape[0])
-        q = p - e
-        u, v = q @ SIDE, q[:, 1]
-        near = np.linalg.norm(q, axis=1) < 0.055
-        lid = near & ((u / 0.041) ** 2 + (v / 0.031) ** 2 < 1)
-        tex[r[lid], k[lid]] = (14, 13, 15)
-        line = near & (np.abs(v + 0.012 - 9 * u * u) < 0.0055) & (np.abs(u) < 0.034)
+        u, v = (p[:, 0] - x) * (1 if x > 0 else -1), p[:, 1] - y
+        lid = (u / .031) ** 2 + (v / .025) ** 2 < 1
+        tex[r[lid], k[lid]] = (24, 22, 23)
+        line = (np.abs(v + .010 - 9 * u * u) < .0045) & (np.abs(u) < .026)
         tex[r[line], k[line]] = (150, 108, 74)
     return tex

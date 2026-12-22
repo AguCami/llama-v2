@@ -22,8 +22,8 @@ def shade(base, n):
     lam = lambda d: np.clip(n @ d, 0, None)
     sky = 0.5 + 0.5 * n[:, 1]
     light = 0.66 + 0.24 * sky + 0.36 * lam(KEY) + 0.16 * np.clip(n[:, 2], 0, None)
-    c = (base * 0.90 + 0.10) * light[:, None]
-    sheen = 0.16 * lam(TOP) ** 5 + 0.15 * lam(RIM) ** 3
+    c = (base * 0.955 + 0.022) * light[:, None]
+    sheen = 0.07 * lam(TOP) ** 5 + 0.09 * lam(RIM) ** 3
     return np.clip(c + sheen[:, None] * np.array([.88, .94, 1.0]) * (1 - c), 0, 1)
 
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Cuadros de la vista interactiva (lola/web, un atlas WebP por accion) y docs/lola.gif.
+"""Cuadros de la vista interactiva (lola/nueva, un atlas WebP por accion) y docs/lola.gif.
 
 Cada accion guarda la entrada (desde parada) y el bucle; la salida es la
 entrada al reves. La escena es el patio de Lola: baldosas y pared de ladrillo.
 """
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -16,9 +17,10 @@ import poses as X
 from rig import ROOT, rot
 
 W, H, COLS = 360, 426, 8
-CERCA = (0.0, 1.35, 3.95, 0.0, 0.74, 0.0)
-ALTA = (0.0, 2.7, 3.2, 0.0, 0.32, 0.0)
-VIDRIO = M.VIDRIO
+CERCA = (0.0, 1.15, 3.35, 0.0, 0.66, 0.0)
+LADO = (0.0, 1.15, 3.75, 0.0, 0.62, 0.0)
+ALTA = (0.0, 1.9, 3.35, 0.0, 0.30, 0.0)
+VIDRIO = (0.0, 1.80, 2.05, 0.0, 1.62, 0.0)
 WALL = -1.9
 
 
@@ -86,23 +88,27 @@ def frame(job):
     Pw = P @ r.T
     c, a = luz.draw(Pw, N @ r.T, M.R.UV, M.R.F, tex, vp, W, H)
     img = patio(vp, dx)
-    sh = Image.new('L', (W, H))
-    d = ImageDraw.Draw(sh)
     pts = [Pw]
     if plate > 0:
         V, bN, bUV, bF = BOWL
         Vw = (V * plate + [-.03, 0, .84]) @ r.T
         pts.append(Vw)
-    s = np.concatenate(pts)[::3].copy()
-    s[:, 0] += .10 * s[:, 1]
-    s[:, 1] = 0
-    if cam[2] - P[:, 2].max() > .6 and cam is not VIDRIO:
-        k = np.c_[s, np.ones(len(s))] @ vp.T
-        ok = k[:, 3] > .2
-        for x, y in zip((k[ok, 0] / k[ok, 3] * .5 + .5) * W, (.5 - k[ok, 1] / k[ok, 3] * .5) * H):
-            d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=255)
-    m = np.asarray(sh.filter(ImageFilter.GaussianBlur(5)), float)[..., None] / 255
-    img = img * (1 - .42 * m)
+    # dos capas: la sombra amplia del cuerpo y una mas oscura donde apoya
+    m = 0
+    for top, dark, blur in ((.8, .30, 6), (.13, .34, 3)):
+        sh = Image.new('L', (W, H))
+        d = ImageDraw.Draw(sh)
+        s = np.concatenate(pts)[::2]
+        s = s[s[:, 1] < top].copy()
+        s[:, 0] += .10 * s[:, 1]
+        s[:, 1] = 0
+        if cam[2] - P[:, 2].max() > .6 and cam is not VIDRIO and len(s):
+            k = np.c_[s, np.ones(len(s))] @ vp.T
+            ok = k[:, 3] > .2
+            for x, y in zip((k[ok, 0] / k[ok, 3] * .5 + .5) * W, (.5 - k[ok, 1] / k[ok, 3] * .5) * H):
+                d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=255)
+        m = m + dark * np.asarray(sh.filter(ImageFilter.GaussianBlur(blur)), float)[..., None] / 255
+    img = img * (1 - m)
     img = c * a[..., None] + img * (1 - a[..., None])
     if plate > 0:
         c, a = luz.draw(Vw, bN @ r.T, bUV, bF, BTEX, vp, W, H)
@@ -113,14 +119,14 @@ def frame(job):
 
 # nombre: (cuadros del bucle, angulo, camara, noche, plato)
 CLIPS = {
-    'parada':    (36, -40, CERCA, 0, 0),
-    'pasear':    (12, 90, CERCA, 0, 0),
-    'sentarse':  (36, -32, CERCA, 0, 0),
-    'comer':     (28, 58, CERCA, 0, 1),
-    'yoga':      (40, 60, CERCA, 0, 0),
-    'panza':     (36, 60, ALTA, 0, 0),
+    'parada':    (36, -34, CERCA, 0, 0),
+    'pasear':    (12, -78, LADO, 0, 0),
+    'sentarse':  (36, -36, CERCA, 0, 0),
+    'comer':     (28, -48, LADO, 0, 1),
+    'yoga':      (40, -62, LADO, 0, 0),
+    'panza':     (36, -72, ALTA, 0, 0),
     'vidrio':    (32, 0, VIDRIO, 0, 0),
-    'dormir':    (40, -20, ALTA, 1, 0),
+    'dormir':    (40, -60, ALTA, 1, 0),
 }
 
 
@@ -132,7 +138,7 @@ def jobs_for(name):
     first = []
     for i, p in enumerate(enter, 1):
         t = M.smooth(i / (k + 1))
-        first.append((p, -40 + (deg + 40) * t,
+        first.append((p, -34 + (deg + 34) * t,
                       tuple(np.array(CERCA) * (1 - t) + np.array(cam) * t), night * t, plate * t, 0.0))
     # al pasear, el piso corre una baldosa justa por vuelta
     step = 0.62 / n if name == 'pasear' else 0.0
@@ -140,10 +146,10 @@ def jobs_for(name):
 
 
 def main():
-    out = os.path.join(ROOT, 'web')
+    out = os.path.join(ROOT, 'nueva')
     meta, film = {}, []
     with ProcessPoolExecutor() as ex:
-        for name in CLIPS:
+        for name in sys.argv[1:] or CLIPS:
             first, loop = jobs_for(name)
             fr = list(ex.map(frame, first + loop, chunksize=4))
             k = len(first)
@@ -153,6 +159,8 @@ def main():
                 sheet.paste(Image.fromarray(f), (i % COLS * W, i // COLS * H))
             sheet.save(os.path.join(out, name + '.webp'), quality=80, method=3)
             film += fr[:k] + fr[k:] * (2 if name == 'pasear' else 1) + fr[:k][::-1]
+    if len(sys.argv) > 1:                      # solo algunas acciones: sin gif
+        return print(meta)
     small = [Image.fromarray(f).resize((225, 266), Image.LANCZOS) for f in film]
     small[0].save(os.path.join(ROOT, 'docs', 'lola.gif'), save_all=True,
                   append_images=small[1:], duration=70, loop=0)

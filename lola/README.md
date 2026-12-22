@@ -17,7 +17,8 @@ La animación completa está en [`docs/lola.gif`](docs/lola.gif).
 - [x] Gestos: yoga (estirarse), pancita, patas en la pantalla
 - [x] Vista interactiva (`web/`)
 - [x] Lola real: vista interactiva hecha con videos (`real/`)
-- [x] Lola en dibujo animado, calcada de esos videos (`dibujo/`)
+- [x] Lola en dibujo animado, calcada de esos videos (`dibujo/`) — descartada, se veía rara
+- [x] Lola 3D nueva, hecha con cuadros de los videos (`assets/ref/lola2.glb`, página en `nueva/`)
 - [ ] Juego y firmware para la placa
 
 ## Para retomar
@@ -50,3 +51,8 @@ python3 lola/tools/mkpreview.py
 
 Usa el lector de GLB de `tools/` del proyecto original, sin modificarlo.
 Las fotos y videos originales de Lola no se guardan en el repositorio.
+
+
+Desde la Lola 3D nueva, `rig.py`, `poses.py`, `skin.py`, `luz.py`, `mkpreview.py` y `mkweb.py` trabajan con
+`lola2.glb` y escriben `nueva/`. La primera versión (`lola.glb`, `web/`) queda guardada; para volver a
+generarla hay que usar esas herramientas del commit 59272aa. `mkweb.py panza dormir` rehace sólo esas acciones.

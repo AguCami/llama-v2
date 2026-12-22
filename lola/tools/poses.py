@@ -20,7 +20,7 @@ def full(leg, spec):
         d = {'at': (XF[s], .13, .345), 'toe': (0, -.09, .105), 'pole': (0, 0, -1),
              'meta': (0, 1, 0), 'rel': 0.0}
     else:
-        d = {'at': (XH[s], .09, -.80), 'toe': (0, -.05, .08), 'pole': (0, 0, 1),
+        d = {'at': (XH[s], .07, -.66), 'toe': (0, -.05, .08), 'pole': (0, 0, 1),
              'meta': (0, 1, 0), 'rel': 0.0}
     d.update(spec)
     return d
@@ -108,11 +108,11 @@ def ears(a, b, sa=0.0, sb=None):
 
 def parada(u=0.0):
     """Respira, cambia el peso y mira alrededor."""
-    look = 13 * S(u) + 5 * S(u, 2, .1)
+    look = -26 * P(u, 1, .1) + 4 * S(u, 2, .1)      # mira a camara y a veces al costado
     return {'move': (.012 * S(u), -.006 + .006 * S(u, 2), 0),
             'pelvis': (0, 2.2 * S(u, 4), 1.5 * S(u)), 'spine': (0, -1.5 * S(u, 4), 0),
             'chest': (1.0 * S(u, 2), 0, -1.2 * S(u)),
-            'neck': (2 * S(u, 2), look * .4, 0), 'head': (3 * S(u, 1, .3), look, 5 * S(u, 1, .2)),
+            'neck': (2 * S(u, 2), 13 + look * .5, 0), 'head': (3 * S(u, 1, .3), 17 + look, 5 * S(u, 1, .2)),
             'tail': wag(u, 4, 26), 'ears': ears(5 * S(u, 2), 16 * P(u, 1, .4)),
             'eyes': 'closed' if .60 < u < .66 else 'open'}
 
@@ -123,7 +123,7 @@ def camina(u):
          'pelvis': (1.5 * S(u, 2), 4 * S(u), 3 * S(u, 1, .25)),
          'spine': (-1 * S(u, 2), -4 * S(u), -2 * S(u, 1, .25)),
          'chest': (-1.5 * S(u, 2, .1), -3 * S(u), -2 * S(u, 1, .25)),
-         'neck': (8 + 4 * S(u, 2, .3), 2 * S(u), 0), 'head': (-4 - 5 * S(u, 2, .42), 0, 2 * S(u)),
+         'neck': (22 + 4 * S(u, 2, .3), 2 * S(u), 0), 'head': (-16 - 5 * S(u, 2, .42), 0, 2 * S(u)),
          'ears': ears(10 * S(u, 2, .55), 10 * S(u, 2, .6), 6 * S(u, 2, .5))}
     for leg, ph in (('fl', 0), ('hr', .04), ('fr', .5), ('hl', .54)):
         a = TAU * (u + ph)
@@ -143,9 +143,9 @@ def sentada(u=0.0):
     tilt = 17 * np.tanh(2.2 * S(u)) / np.tanh(2.2)
     ask = P(u, 1, .5)
     p = {'pelvis': (-46, 3 * S(u, 4), 2 * S(u)), 'spine': (4, 0, 0), 'chest': (2 + 1.2 * S(u, 4), 0, 0),
-         'move': (.01 * S(u), -.70, .16), 'neck': (22 + 2 * S(u, 2), 5 * S(u), tilt * .3),
-         'head': (16 - 3 * S(u, 2), 0, tilt),
-         'tail': [(75, 30 * S(u, 4)), (12, 24 * S(u, 4, -.1)), (-10, 18 * S(u, 4, -.2)), (-10, 10 * S(u, 4, -.3))],
+         'move': (.01 * S(u), -.70, .16), 'neck': (22 + 2 * S(u, 2), 13 + 4 * S(u), tilt * .3),
+         'head': (16 - 3 * S(u, 2), 15, tilt),
+         'tail': [(72, 30 * S(u, 4)), (12, 24 * S(u, 4, -.1)), (-10, 18 * S(u, 4, -.2)), (-10, 10 * S(u, 4, -.3))],
          'ears': ears(8 + tilt, 8 - tilt), 'eyes': 'closed' if .44 < u < .50 else 'open'}
     for s in 'lr':
         o = 1 if s == 'l' else -1
@@ -168,13 +168,13 @@ def comiendo(u=0.0):
 
 def echada():
     """Panza abajo, como una esfinge: escala obligada para acostarse."""
-    p = {'pelvis': (-6, 0, 0), 'chest': (0, 0, 0), 'move': (0, -.75, 0), 'neck': (14, 0, 0),
-         'head': (0, 0, 0), 'tail': [(48, 0), (20, 0), (0, 0), (0, 0)], 'ears': ears(8, 8)}
+    p = {'pelvis': (-6, 0, 0), 'chest': (0, 0, 0), 'move': (0, -.66, 0), 'neck': (14, 0, 0),
+         'head': (0, 0, 0), 'tail': [(28, 0), (8, 0), (0, 0), (0, 0)], 'ears': ears(8, 8)}
     for s in 'lr':
         o = 1 if s == 'l' else -1
-        p['f' + s] = {'at': (XF[s] + o * .02, .06, .78), 'toe': (0, -.03, .13), 'pole': (o * .2, -.4, -1)}
-        p['h' + s] = {'at': (XH[s] + o * .08, .06, -.28), 'meta': (0, .10, -1),
-                      'toe': (0, -.02, .1), 'pole': (o * .5, .8, 1)}
+        p['f' + s] = {'at': (XF[s] * .85, .10, .74), 'toe': (0, -.03, .13), 'pole': (o * .4, .1, -1)}
+        p['h' + s] = {'at': (XH[s] + o * .09, .07, -.31), 'meta': (0, .12, -1),
+                      'toe': (0, -.02, .1), 'pole': (o * .5, .25, 1)}
     return p
 
 
@@ -183,23 +183,19 @@ def costado(roll=88):
     p = {'spine': (5, 0, 0), 'chest': (5, 0, 0), 'neck': (30, 11, 6), 'head': (6, 8, 4),
          'body': (-5, 0, roll), 'tail': [(20, 0), (6, 0), (0, 0), (0, 0)], 'ears': ears(10, -10)}
     for s, d in (('l', 0.0), ('r', .12)):
-        p['f' + s] = {'at': (XF[s], .30, .62 - d), 'toe': (0, -.13, .05), 'rel': 1}
-        p['h' + s] = {'at': (XH[s], .26, -.50 - d), 'meta': (0, 1, -.45), 'toe': (0, -.09, .03), 'rel': 1}
+        p['f' + s] = {'at': (XF[s], .42, .66 - d), 'toe': (0, -.12, -.06), 'rel': 1}
+        p['h' + s] = {'at': (XH[s], .34, -.36 - d), 'meta': (0, .8, -.75), 'toe': (0, -.09, .03), 'rel': 1}
     return p
 
 
 def durmiendo(u=0.0):
-    """Respira hondo; en suenos corre un poquito y sacude una oreja."""
-    p = costado()
-    br = S(u)
-    dream = P(u, 1, .45) * S(u, 9)
-    p.update({'spine': (5 + 3 * br, 0, 1.5 * br), 'chest': (5 - 3 * br, 0, 2.5 * br),
-              'neck': (30 + 3 * br, 11, 6), 'head': (6 - 2 * br, 8, 4 + br), 'eyes': 'closed',
-              'tail': [(20, 0), (6, 5 * P(u, 1, .3)), (0, 12 * P(u, 1, .3)), (0, 16 * P(u, 1, .27))],
-              'ears': ears(10 + 26 * P(u, 1, .1) * S(u, 6), -10)})
-    for leg, a in (('fl', 1), ('fr', -.8), ('hl', -.8), ('hr', .9)):
-        x, y, z = p[leg]['at']
-        p[leg] = dict(p[leg], at=(x, y + .02 * a * dream, z + .055 * a * dream + .008 * br))
+    """Echada con la cabeza sobre las manos: respira hondo y sacude una oreja."""
+    p = echada()
+    br = S(u, 2)
+    p.update({'pelvis': (-6 + .6 * br, 0, 5), 'spine': (1 + 1.6 * br, 0, 0), 'chest': (3 - 2.2 * br, 0, -3),
+              'neck': (84 + 1.5 * br, 8, 0), 'head': (-72, 8, 10), 'eyes': 'closed',
+              'tail': [(28, 14), (8, 16 + 5 * P(u, 1, .3)), (0, 18 + 12 * P(u, 1, .3)), (0, 16 + 14 * P(u, 1, .27))],
+              'ears': ears(-10 + 30 * P(u, 1, .1) * S(u, 6), -10)})
     return p
 
 
@@ -207,14 +203,14 @@ def estirada(u=0.0):
     """Yoga: se hunde despacio, tiembla en el punto maximo y menea la cola."""
     deep = .5 - .5 * np.cos(TAU * u)                 # 0 -> 1 -> 0
     tr = deep ** 4 * S(u, 12)
-    p = {'pelvis': (26 + 8 * deep + .8 * tr, 5 * S(u, 2), 0), 'spine': (3 + 3 * deep, -3 * S(u, 2), 0),
+    p = {'pelvis': (33 + 7 * deep + .8 * tr, 5 * S(u, 2), 0), 'spine': (3 + 3 * deep, -3 * S(u, 2), 0),
          'chest': (-2 - 5 * deep, -2 * S(u, 2), 0),
-         'move': (.012 * S(u, 2), .03 - .02 * deep + .004 * tr, -.01 - .09 * deep),
-         'neck': (-4 - 14 * deep, 0, 0), 'head': (-4 - 16 * deep, 0, 5 * S(u)),
-         'tail': wag(u, 3, 30, -14 - 14 * deep), 'ears': ears(-4 - 10 * deep, -4 - 10 * deep, -8 * deep)}
+         'move': (.012 * S(u, 2), .0 - .02 * deep + .004 * tr, -.04 - .07 * deep),
+         'neck': (14 - 14 * deep, 6, 0), 'head': (-22 - 10 * deep, 12, 5 * S(u)),
+         'tail': wag(u, 3, 30, 62 + 14 * deep), 'ears': ears(-4 - 10 * deep, -4 - 10 * deep, -8 * deep)}
     for s in 'lr':
         o = .02 if s == 'l' else -.02
-        p['f' + s] = {'at': (XF[s] * 1.05, .075, .82 + o), 'toe': (0, -.02 + .05 * deep, .13), 'pole': (0, -.6, -1)}
+        p['f' + s] = {'at': (XF[s] * 1.05, .075, .70 + o), 'toe': (0, -.02 + .05 * deep, .13), 'pole': (0, -1, -.6)}
         p['h' + s] = {'at': (XH[s], .09, -.82 - o), 'meta': (0, 1, .02)}
     return p
 
@@ -229,8 +225,8 @@ def panza(u=0.0):
     kick = P(u, 1, .75) * S(u, 8)
     p = {'pelvis': (-10, 13 * w, 12 * w2), 'spine': (4, -11 * w, -9 * w2), 'chest': (8, -13 * w, -10 * w2),
          'neck': (52 + 5 * S(u, 2, .4), -16 * w, 6 * w2),
-         'head': (4 + 6 * S(u, 2, .5), -20 + -13 * S(u, 2, -.1), 24 + 12 * S(u, 2, -.12)),
-         'body': (-8, 0, 196 + 14 * S(u, 2, .05)),
+         'head': (4 + 6 * S(u, 2, .5), 18 + -13 * S(u, 2, -.1), -8 + 12 * S(u, 2, -.12)),
+         'body': (-8, 0, 158 + 14 * S(u, 2, .05)),
          'tail': [(34, 24 * S(u, 4)), (6, 24 * S(u, 4, -.1)), (0, 20 * S(u, 4, -.2)), (0, 16 * S(u, 4, -.3))],
          'ears': ears(48 + 9 * S(u, 2, .3), 40 - 9 * S(u, 2, .35))}
     # adelante: una estirada para arriba, la otra doblada con la mano floja

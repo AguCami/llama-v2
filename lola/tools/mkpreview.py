@@ -17,9 +17,9 @@ skin.paint_pads(R)
 skin.paint_belly(R)
 CLOSED = skin.closed_eyes(R)
 
-LADO = (0.0, 1.45, 4.55, 0.0, 0.72, 0.0)
-ALTA = (0.0, 2.9, 3.7, 0.0, 0.35, 0.0)
-VIDRIO = (0.0, 1.66, 2.05, 0.0, 1.58, 0.0)
+LADO = (0.0, 1.15, 3.75, 0.0, 0.62, 0.0)
+ALTA = (0.0, 1.9, 3.55, 0.0, 0.30, 0.0)
+VIDRIO = (0.0, 1.80, 2.05, 0.0, 1.62, 0.0)
 
 
 def frame(job):
@@ -54,10 +54,10 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-SHEET = [('Parada', X.parada(.1), -40, LADO), ('Caminando', X.camina(.0), 68, LADO),
-         ('Sentada', X.sentada(.2), -32, LADO), ('Comiendo', X.comiendo(.1), 60, LADO),
-         ('Durmiendo', X.durmiendo(), -20, ALTA), ('Yoga', X.estirada(.5), 62, LADO),
-         ('Pancita', X.panza(.12), 60, ALTA), ('En el vidrio', X.vidrio(.1), 0, VIDRIO)]
+SHEET = [('Parada', X.parada(.6), -34, LADO), ('Caminando', X.camina(.0), -78, LADO),
+         ('Sentada', X.sentada(.2), -36, LADO), ('Comiendo', X.comiendo(.1), -48, LADO),
+         ('Durmiendo', X.durmiendo(), -60, ALTA), ('Yoga', X.estirada(.5), -62, LADO),
+         ('Pancita', X.panza(.12), -72, ALTA), ('En el vidrio', X.vidrio(.1), 0, VIDRIO)]
 
 
 def main():
