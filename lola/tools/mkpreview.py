@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Hoja de poses y animacion de muestra: docs/poses.png y docs/lola.gif.
-
-Uso: python3 lola/tools/mkpreview.py [--sheet]
-"""
+"""Hoja de poses: docs/poses.png."""
 import os
-import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -58,66 +54,21 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def timeline():
-    jobs = []
-    state = [X.parada(), -40.0, LADO]
-
-    def go(pose, deg, cam, n):
-        a, d0, c0 = state
-        for i in range(1, n + 1):
-            t = smooth(i / n)
-            jobs.append((X.lerp(a, pose, t), d0 + (deg - d0) * t,
-                         tuple(np.array(c0) * (1 - t) + np.array(cam) * t)))
-        state[:] = [pose, deg, cam]
-
-    def hold(fn, n):
-        for i in range(n):
-            jobs.append((fn(i), state[1], state[2]))
-
-    wag = lambda i: 26 * np.sin(i * 1.3)
-    hold(lambda i: X.parada(wag(i)), 12)
-    go(X.camina(0), 68, LADO, 4)
-    hold(lambda i: X.camina(i / 10 % 1), 20)
-    go(X.sentada(), -32, LADO, 7)
-    hold(lambda i: X.sentada(wag(i), 0, 12 * np.sin(min(i, 12) / 12 * np.pi)), 15)
-    go(X.estirada(), 62, LADO, 8)
-    hold(lambda i: X.estirada(.004 * (i % 2)), 14)
-    go(X.parada(), 20, LADO, 6)
-    go(X.panza(), 60, ALTA, 10)
-    hold(lambda i: X.panza(np.sin(i * 1.9)), 18)
-    go(X.parada(), 0, LADO, 8)
-    go(X.vidrio(), 0, VIDRIO, 9)
-    hold(lambda i: X.vidrio(np.sin(i * .8)), 18)
-    go(X.parada(), -30, LADO, 8)
-    go(X.durmiendo(), -20, ALTA, 9)
-    hold(lambda i: X.durmiendo(1.6 * np.sin(i * .5)), 16)
-    go(X.parada(), -40, LADO, 8)
-    return jobs
-
-
-SHEET = [('Parada', X.parada(), -40, LADO), ('Caminando', X.camina(.0), 68, LADO),
-         ('Sentada', X.sentada(), -32, LADO), ('Comiendo', X.comiendo(), 60, LADO),
-         ('Durmiendo', X.durmiendo(), -20, ALTA), ('Yoga', X.estirada(), 62, LADO),
-         ('Pancita', X.panza(), 60, ALTA), ('En el vidrio', X.vidrio(), 0, VIDRIO)]
+SHEET = [('Parada', X.parada(.1), -40, LADO), ('Caminando', X.camina(.0), 68, LADO),
+         ('Sentada', X.sentada(.2), -32, LADO), ('Comiendo', X.comiendo(.1), 60, LADO),
+         ('Durmiendo', X.durmiendo(), -20, ALTA), ('Yoga', X.estirada(.5), 62, LADO),
+         ('Pancita', X.panza(.12), 60, ALTA), ('En el vidrio', X.vidrio(.1), 0, VIDRIO)]
 
 
 def main():
-    out = os.path.join(ROOT, 'docs')
     with ProcessPoolExecutor() as ex:
         ims = list(ex.map(frame, [s[1:] for s in SHEET]))
-        sheet = np.vstack([np.hstack(ims[:4]), np.hstack(ims[4:])])
-        im = Image.fromarray(sheet).resize((W * 6, H * 3), Image.LANCZOS)
-        d = ImageDraw.Draw(im)
-        for i, s in enumerate(SHEET):
-            d.text((i % 4 * 360 + 10, i // 4 * 426 + 8), s[0], fill=(90, 50, 30), font_size=22)
-        im.save(os.path.join(out, 'poses.png'), optimize=True)
-        if '--sheet' in sys.argv:
-            return
-        fr = [Image.fromarray(f).resize((W * 3 // 2, H * 3 // 2), Image.LANCZOS)
-              for f in ex.map(frame, timeline(), chunksize=2)]
-    fr[0].save(os.path.join(out, 'lola.gif'), save_all=True, append_images=fr[1:],
-               duration=90, loop=0)
-    print(len(fr), 'cuadros')
+    sheet = np.vstack([np.hstack(ims[:4]), np.hstack(ims[4:])])
+    im = Image.fromarray(sheet).resize((W * 6, H * 3), Image.LANCZOS)
+    d = ImageDraw.Draw(im)
+    for i, s in enumerate(SHEET):
+        d.text((i % 4 * 360 + 10, i // 4 * 426 + 8), s[0], fill=(90, 50, 30), font_size=22)
+    im.save(os.path.join(ROOT, 'docs', 'poses.png'), optimize=True)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuadros de la vista interactiva (lola/web): un atlas WebP por accion.
+"""Cuadros de la vista interactiva (lola/web, un atlas WebP por accion) y docs/lola.gif.
 
 Cada accion guarda la entrada (desde parada) y el bucle; la salida es la
 entrada al reves. La escena es el patio de Lola: baldosas y pared de ladrillo.
@@ -15,7 +15,7 @@ import mkpreview as M
 import poses as X
 from rig import ROOT, rot
 
-W, H, COLS = 480, 568, 6
+W, H, COLS = 360, 426, 8
 CERCA = (0.0, 1.35, 3.95, 0.0, 0.74, 0.0)
 ALTA = (0.0, 2.7, 3.2, 0.0, 0.32, 0.0)
 VIDRIO = M.VIDRIO
@@ -100,8 +100,8 @@ def frame(job):
         k = np.c_[s, np.ones(len(s))] @ vp.T
         ok = k[:, 3] > .2
         for x, y in zip((k[ok, 0] / k[ok, 3] * .5 + .5) * W, (.5 - k[ok, 1] / k[ok, 3] * .5) * H):
-            d.ellipse((x - 5, y - 4, x + 5, y + 4), fill=255)
-    m = np.asarray(sh.filter(ImageFilter.GaussianBlur(6)), float)[..., None] / 255
+            d.ellipse((x - 4, y - 3, x + 4, y + 3), fill=255)
+    m = np.asarray(sh.filter(ImageFilter.GaussianBlur(5)), float)[..., None] / 255
     img = img * (1 - .42 * m)
     img = c * a[..., None] + img * (1 - a[..., None])
     if plate > 0:
@@ -111,44 +111,51 @@ def frame(job):
     return (np.clip(img, 0, 1) * 255).astype(np.uint8)
 
 
-w = lambda i, n, k=2: 26 * np.sin(2 * np.pi * k * i / n)
-c = lambda i, n, k=1: np.sin(2 * np.pi * k * i / n)
-# nombre: (bucle, cuadros, angulo, camara, noche, plato)
+# nombre: (cuadros del bucle, angulo, camara, noche, plato)
 CLIPS = {
-    'parada':    (lambda i, n: X.parada(w(i, n)), 12, -40, CERCA, 0, 0),
-    'pasear':    (lambda i, n: X.camina(i / n), 10, 90, CERCA, 0, 0),
-    'sentarse':  (lambda i, n: X.sentada(w(i, n), 0, 11 * c(i, n)), 14, -32, CERCA, 0, 0),
-    'comer':     (lambda i, n: X.comiendo(c(i, n, 2)), 10, 58, CERCA, 0, 1),
-    'yoga':      (lambda i, n: X.estirada(.004 * (i % 2)), 8, 60, CERCA, 0, 0),
-    'panza':     (lambda i, n: X.panza(c(i, n, 3)), 14, 60, ALTA, 0, 0),
-    'vidrio':    (lambda i, n: X.vidrio(c(i, n)), 12, 0, VIDRIO, 0, 0),
-    'dormir':    (lambda i, n: X.durmiendo(2 * c(i, n)), 14, -20, ALTA, 1, 0),
+    'parada':    (36, -40, CERCA, 0, 0),
+    'pasear':    (12, 90, CERCA, 0, 0),
+    'sentarse':  (36, -32, CERCA, 0, 0),
+    'comer':     (28, 58, CERCA, 0, 1),
+    'yoga':      (40, 60, CERCA, 0, 0),
+    'panza':     (36, 60, ALTA, 0, 0),
+    'vidrio':    (32, 0, VIDRIO, 0, 0),
+    'dormir':    (40, -20, ALTA, 1, 0),
 }
-IN = 9
+
+
+def jobs_for(name):
+    """(entrada, bucle) como trabajos de render."""
+    n, deg, cam, night, plate = CLIPS[name]
+    enter, loop = X.clip(name, n)
+    k = len(enter)
+    first = []
+    for i, p in enumerate(enter, 1):
+        t = M.smooth(i / (k + 1))
+        first.append((p, -40 + (deg + 40) * t,
+                      tuple(np.array(CERCA) * (1 - t) + np.array(cam) * t), night * t, plate * t, 0.0))
+    # al pasear, el piso corre una baldosa justa por vuelta
+    step = 0.62 / n if name == 'pasear' else 0.0
+    return first, [(p, deg, cam, night, plate, step * i) for i, p in enumerate(loop)]
 
 
 def main():
     out = os.path.join(ROOT, 'web')
-    meta = {}
+    meta, film = {}, []
     with ProcessPoolExecutor() as ex:
-        for name, (fn, n, deg, cam, night, plate) in CLIPS.items():
-            jobs = []
-            if name != 'parada':
-                for i in range(1, IN + 1):
-                    t = M.smooth(i / (IN + 1))
-                    jobs.append((X.lerp(X.parada(), fn(0, n), t), -40 + (deg + 40) * t,
-                                 tuple(np.array(CERCA) * (1 - t) + np.array(cam) * t),
-                                 night * t, plate * t, 0.0))
-            meta[name] = [len(jobs), n]
-            # al pasear, el piso corre una baldosa justa por vuelta
-            step = 0.62 / n if name == 'pasear' else 0.0
-            jobs += [(fn(i, n), deg, cam, night, plate, step * i) for i in range(n)]
-            fr = list(ex.map(frame, jobs))
-            rows = -(-len(fr) // COLS)
-            sheet = Image.new('RGB', (W * COLS, H * rows))
+        for name in CLIPS:
+            first, loop = jobs_for(name)
+            fr = list(ex.map(frame, first + loop, chunksize=4))
+            k = len(first)
+            meta[name] = (k, len(loop))
+            sheet = Image.new('RGB', (W * COLS, H * -(-len(fr) // COLS)))
             for i, f in enumerate(fr):
                 sheet.paste(Image.fromarray(f), (i % COLS * W, i // COLS * H))
-            sheet.save(os.path.join(out, name + '.webp'), quality=82, method=4)
+            sheet.save(os.path.join(out, name + '.webp'), quality=80, method=3)
+            film += fr[:k] + fr[k:] * (2 if name == 'pasear' else 1) + fr[:k][::-1]
+    small = [Image.fromarray(f).resize((225, 266), Image.LANCZOS) for f in film]
+    small[0].save(os.path.join(ROOT, 'docs', 'lola.gif'), save_all=True,
+                  append_images=small[1:], duration=70, loop=0)
     print(meta)
 
 

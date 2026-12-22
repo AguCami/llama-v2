@@ -49,6 +49,11 @@ for _s in 'lr':
     BONES['shin_' + _s] = ('thigh_' + _s, (h, 0.56, -0.53), (h, 0.37, -0.80), 0.055)
     BONES['meta_' + _s] = ('shin_' + _s, (h, 0.37, -0.80), (h, 0.09, -0.80), 0.045)
     BONES['foot_' + _s] = ('meta_' + _s, (h, 0.09, -0.80), (h, 0.04, -0.72), 0.05)
+_HY = np.radians(-36.0)
+_HR = np.array([[np.cos(_HY), 0, np.sin(_HY)], [0, 1, 0], [-np.sin(_HY), 0, np.cos(_HY)]])
+for _s, _o in (('l', 1), ('r', -1)):               # orejas: cuelgan de la cabeza
+    _p = np.array(BONES['head'][1]) + _HR.T @ np.array([-.017 + _o * .115, .19, .08])
+    BONES['ear_' + _s] = ('head', tuple(_p), tuple(_p + [0, -.1, 0]), 0.0)
 NAMES = list(BONES)
 IDX = {n: i for i, n in enumerate(NAMES)}
 A = {n: np.array(b[1], float) for n, b in BONES.items()}      # inicio
@@ -95,11 +100,15 @@ class Rig:
         self.G = self.inv[self.F]
         self.V = P[self.first]
         self.W = self._weights()
+        main = self.W.argmax(1)
+        self.trunk = np.isin(main, [IDX[b] for b in ('pelvis', 'spine', 'chest', 'thigh_l', 'thigh_r')])
 
     def _weights(self):
         V, n = self.V, len(self.V)
         D = np.full((n, len(NAMES)), 9.0)
         for i, name in enumerate(NAMES):
+            if name[:3] == 'ear':
+                continue
             _, a, b, r = BONES[name]
             a, b = np.array(a), np.array(b)
             ab = b - a
@@ -143,6 +152,13 @@ class Rig:
         keep = np.clip((0.55 - y) / 0.1, 0, 1)
         keep = np.maximum(keep, (z < -0.68) & (y > 1.0))[:, None]
         W = soft * (1 - keep) + thin * keep
+        # La oreja le saca peso a la cabeza de a poco, para que doble en la base.
+        q = (V - A['head']) @ _HR.T
+        for name, o in (('ear_l', 1), ('ear_r', -1)):
+            k = np.clip((o * (q[:, 0] + .017) - .105) / .06, 0, 1)
+            k = k * k * (3 - 2 * k) * np.clip((q[:, 1] + .05) / .05, 0, 1)
+            W[:, IDX[name]] = W[:, IDX['head']] * k
+            W[:, IDX['head']] *= 1 - k
         return W / W.sum(1, keepdims=True)
 
     # ---------------------------------------------------------------- pose
@@ -162,6 +178,10 @@ class Rig:
         hy = p.get('head', (0, 0, 0)) + (0, 0, 0)
         child('neck', 'chest', euler(ny[0], ny[1], ny[2]))
         child('head', 'neck', euler(hy[0], hy[1], hy[2]) @ rot('y', HEAD_YAW))
+        hy36 = rot('y', HEAD_YAW)
+        for k, (flap, swing) in enumerate(p.get('ears', ((0, 0), (0, 0)))):
+            e = euler(swing, 0, flap if k == 0 else -flap)     # + levanta la oreja
+            child('ear_' + 'lr'[k], 'head', hy36.T @ e @ hy36)
         tail = p.get('tail', [(0, 0)] * 4)
         prev = 'pelvis'
         for k, (tp, ty) in enumerate(tail):
@@ -181,12 +201,19 @@ class Rig:
         last = 'paw_' + s if kind == 'f' else 'foot_' + s
         at = np.array(spec.get('at', A[last]), float)
         toe = np.array(spec.get('toe', B[last] - A[last]), float)
+        # rel=1: la pata cuelga del tronco y lo sigue (echada, panza arriba);
+        # rel=0: queda plantada en el piso aunque el cuerpo se mueva.
+        rel = float(spec.get('rel', 0))
+        turn = lambda v: (1 - rel) * v + rel * (R[trunk] @ v)
+        at = (1 - rel) * at + rel * (hip + R[trunk] @ (at - A[up]))
+        toe = turn(toe)
         if kind == 'f':
             joint = at
         else:
-            metadir = unit(spec.get('meta', A['meta_' + s] - B['meta_' + s]))
+            metadir = unit(turn(np.array(spec.get('meta', A['meta_' + s] - B['meta_' + s]), float)))
             joint = at + metadir * np.linalg.norm(A['meta_' + s] - B['meta_' + s])
         pole = np.array(spec.get('pole', (0, 0, -1) if kind == 'f' else (0, 0, 1)), float)
+        pole = turn(pole)
 
         l1 = np.linalg.norm(A[lo] - A[up])
         l2 = np.linalg.norm(A[end] - A[lo])
@@ -229,8 +256,17 @@ class Rig:
         if g is not None:
             c = out.mean(0)
             out = (out - c) @ euler(*g).T + c
-        if p.get('ground', True):
-            out[:, 1] -= np.percentile(out[:, 1], 0.15)
+        # Parada se apoya en las patas; volcada, el peso va al tronco y lo
+        # blando (orejas, cola, cachete) se aplasta contra el piso.
+        roll = abs(g[2]) if g is not None and len(g) > 2 else 0
+        lie = np.clip((roll - 25) / 45, 0, 1)
+        low = np.percentile(out[:, 1], 0.15)
+        trunk = np.percentile(out[self.trunk, 1], 0.6)
+        out[:, 1] -= low * (1 - lie) + trunk * lie
+        if lie > 0:
+            y = out[:, 1]
+            flat = np.where(y < .03, .03 * np.exp((np.minimum(y, .03) - .03) / .03), y)
+            out[:, 1] = y * (1 - lie) + flat * lie
         if p.get('center', False):
             out[:, [0, 2]] -= (out.max(0) + out.min(0))[[0, 2]] / 2
         tri = out[self.G]

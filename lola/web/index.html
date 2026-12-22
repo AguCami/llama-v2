@@ -25,7 +25,7 @@ aside{background:light-dark(#fbdccf,#4a2320);border-radius:26px;padding:22px}
 @media(max-width:680px){main{grid-template-columns:minmax(0,1fr);justify-items:center;gap:18px;padding:16px}.dev{height:auto;width:min(100%,340px);border-radius:38px;padding:15px}aside{width:100%;max-width:440px;padding:18px}h1{font-size:34px}p{margin-bottom:12px}}
 </style></head><body>
 <main>
-<div class="dev"><canvas id="c" width="480" height="568" role="img" aria-label="Lola en su patio. Tocala para acariciarla."></canvas></div>
+<div class="dev"><canvas id="c" width="360" height="426" role="img" aria-label="Lola en su patio. Tocala para acariciarla."></canvas></div>
 <aside><h1>Lola</h1><p>Tocala en la pantalla para acariciarla.</p>
 <nav id="n"></nav><p id="say" role="status">Cargando a Lola…</p></aside>
 </main>
@@ -33,15 +33,15 @@ aside{background:light-dark(#fbdccf,#4a2320);border-radius:26px;padding:22px}
 {
 // [cuadros de entrada, cuadros del bucle], vueltas, botón, frase
 const A={
- parada:[0,12,1],
- panza:[9,14,3,'Pancita','¡Rascame la pancita!'],
- yoga:[9,8,3,'Yoga','Estirándose un poco'],
- vidrio:[9,12,4,'Patas al vidrio','¡Hola! ¿Me ves?'],
- pasear:[9,10,6,'Pasear','¡A pasear!'],
- comer:[9,10,4,'Comer','Ñam, ñam'],
- sentarse:[9,14,3,'Sentarse','Sentadita, esperando un premio'],
- dormir:[9,14,1e9,'Dormir','Shhh… se durmió. Tocala para despertarla.']};
-const W=480,H=568,cv=document.getElementById('c'),x=cv.getContext('2d'),say=document.getElementById('say'),nav=document.getElementById('n');
+ parada:[0,36,1],
+ panza:[27,36,3,'Pancita','¡Rascame la pancita!'],
+ yoga:[11,40,2,'Yoga','Estirándose un poco'],
+ vidrio:[15,32,3,'Patas al vidrio','¡Hola! ¿Me ves?'],
+ pasear:[8,12,8,'Pasear','¡A pasear!'],
+ comer:[10,28,3,'Comer','Ñam, ñam'],
+ sentarse:[11,36,3,'Sentarse','Sentadita, esperando un premio'],
+ dormir:[22,40,1e9,'Dormir','Shhh… se durmió. Tocala para despertarla.']};
+const W=360,H=426,cv=document.getElementById('c'),x=cv.getContext('2d'),say=document.getElementById('say'),nav=document.getElementById('n');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,img={},fx=[];
 let cur='parada',f=0,phase='loop',laps=0,next=null,idle=0,last=0,ready=0;
 nav.innerHTML=Object.keys(A).slice(1).map(k=>`<button id="b-${k}" data-k="${k}" aria-pressed="false">${A[k][3]}</button>`).join('');
@@ -58,18 +58,18 @@ function leave(){if(phase==='in'){phase='out'}else if(phase==='loop'){phase='out
 function tick(){
  const [n,m,max]=A[cur];
  if(phase==='in'){if(++f>=n)phase='loop'}
- else if(phase==='loop'){if(++f>=n+m){f=n;if(cur==='parada'){if(++idle>=14&&img.vidrio)start('vidrio')}else if(++laps>=max)leave()}}
+ else if(phase==='loop'){if(++f>=n+m){f=n;if(cur==='parada'){if(++idle>=6&&img.vidrio)start('vidrio')}else if(++laps>=max)leave()}}
  else if(--f<0){const was=cur,k=next;next=null;start(k||(was==='dormir'?'yoga':'parada'));if(!k&&was!=='dormir')say.textContent='Tocala o elegí qué hace.'}
- if(cur==='dormir'&&phase==='loop'&&f%7===2)fx.push({z:1,x:150,y:330,t:0});
+ if(cur==='dormir'&&phase==='loop'&&f%14===2)fx.push({z:1,x:110,y:235,t:0});
 }
 function heart(p){x.beginPath();x.moveTo(0,8);x.bezierCurveTo(-22,-8,-10,-24,0,-11);x.bezierCurveTo(10,-24,22,-8,0,8);x.fill()}
 function draw(){
- const i=img[cur],r=Math.max(0,f);if(i)x.drawImage(i,r%6*W,(r/6|0)*H,W,H,0,0,W,H);
- for(const p of fx){p.t+=.016;x.save();x.globalAlpha=Math.max(0,1-p.t/1.6);x.translate(p.x+Math.sin(p.t*5)*10,p.y-p.t*90);
-  if(p.z){x.fillStyle='#e8dcff';x.font='600 '+(24+p.t*16)+'px Fredoka,sans-serif';x.fillText('z',0,0)}else{x.scale(1.3,1.3);x.fillStyle='#ff4d6d';heart()}x.restore()}
+ const i=img[cur],r=Math.max(0,f);if(i)x.drawImage(i,r%8*W,(r/8|0)*H,W,H,0,0,W,H);
+ for(const p of fx){p.t+=.016;x.save();x.globalAlpha=Math.max(0,1-p.t/1.6);x.translate(p.x+Math.sin(p.t*5)*10,p.y-p.t*68);
+  if(p.z){x.fillStyle='#e8dcff';x.font='600 '+(18+p.t*12)+'px Fredoka,sans-serif';x.fillText('z',0,0)}else{x.fillStyle='#ff4d6d';heart()}x.restore()}
  while(fx[0]&&fx[0].t>1.6)fx.shift();
 }
-function loop(t){if(t-last>(calm?260:90)){last=t;tick()}draw();requestAnimationFrame(loop)}
+function loop(t){if(t-last>(calm?200:cur==='panza'&&phase==='loop'&&t-trail<700?50:70)-4){last=t;tick()}draw();requestAnimationFrame(loop)}
 let down=false,trail=0;
 const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]};
 const pop=e=>{const[a,b]=at(e);fx.push({x:a,y:b,t:0})};
