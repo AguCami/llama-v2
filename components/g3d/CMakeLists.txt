@@ -5,4 +5,5 @@ idf_component_register(
          "src/g2d.c"
          "src/g3d_sprite.c"
          "src/g3d_pano.c"
+         "src/g3d_ground.c"
     INCLUDE_DIRS "include")
