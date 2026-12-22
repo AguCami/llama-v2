@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Lola en la pantalla</title>
+<meta name="claude:search" content="Vista interactiva de una mascota virtual: una perra tricolor en 3D dentro de una pantallita táctil, en un patio de baldosas. Se la acaricia tocando la pantalla y hay botones para pasear, comer, sentarse, estirarse y dormir. Similar a un Tamagotchi.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9b8a6,#3a1c1a);--floor:light-dark(#b4553f,#54251d);--ink:light-dark(#35120d,#ffe9e0);--btn:light-dark(#fff6f1,#6d3329);--on:light-dark(#6b2fa0,#c79bf0);--onink:light-dark(#fff,#260b3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font:17px/1.45 Fredoka,system-ui,sans-serif;overflow-x:clip;background:linear-gradient(var(--bg) 0 62%,var(--floor) 62%) fixed}
+main{min-height:100%;display:grid;grid-template-columns:minmax(0,auto) minmax(0,330px);gap:clamp(24px,6vw,80px);align-items:center;justify-content:center;padding:24px 20px}
+h1{font-size:clamp(34px,6vw,52px);font-weight:600;line-height:1.05;margin:0 0 8px}
+p{margin:0 0 18px}
+.dev{position:relative;background:linear-gradient(135deg,#33343a,#121317);border-radius:46px;padding:20px;box-shadow:0 0 0 2px #4b4d55 inset,0 26px 0 -8px #0003;height:min(78vh,620px);aspect-ratio:276/320}
+canvas{display:block;width:100%;height:100%;border-radius:30px;background:#c4726b;touch-action:none;cursor:pointer}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:500 17px Fredoka,system-ui,sans-serif;min-height:50px;border:0;border-radius:16px;background:var(--btn);color:var(--ink);cursor:pointer}
+button:last-child{grid-column:1/-1}button:hover{filter:brightness(1.06)}button:active{transform:scale(.97)}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+:focus-visible{outline:3px solid var(--on);outline-offset:3px}
+#say{min-height:1.45em;font-weight:500;margin:14px 0 0}
+aside{background:light-dark(#fbdccf,#4a2320);border-radius:26px;padding:22px}
+@media(max-width:680px){main{grid-template-columns:minmax(0,1fr);justify-items:center;gap:18px;padding:16px}.dev{height:auto;width:min(100%,340px);border-radius:38px;padding:15px}aside{width:100%;max-width:440px;padding:18px}h1{font-size:34px}p{margin-bottom:12px}}
+</style></head><body>
+<main>
+<div class="dev"><canvas id="c" width="480" height="568" role="img" aria-label="Lola en su patio. Tocala para acariciarla."></canvas></div>
+<aside><h1>Lola</h1><p>Tocala en la pantalla para acariciarla.</p>
+<nav id="n"></nav><p id="say" role="status">Cargando a Lola…</p></aside>
+</main>
+<script>
+{
+// [cuadros de entrada, cuadros del bucle], vueltas, botón, frase
+const A={
+ parada:[0,12,1],
+ panza:[9,14,3,'Pancita','¡Rascame la pancita!'],
+ yoga:[9,8,3,'Yoga','Estirándose un poco'],
+ vidrio:[9,12,4,'Patas al vidrio','¡Hola! ¿Me ves?'],
+ pasear:[9,10,6,'Pasear','¡A pasear!'],
+ comer:[9,10,4,'Comer','Ñam, ñam'],
+ sentarse:[9,14,3,'Sentarse','Sentadita, esperando un premio'],
+ dormir:[9,14,1e9,'Dormir','Shhh… se durmió. Tocala para despertarla.']};
+const W=480,H=568,cv=document.getElementById('c'),x=cv.getContext('2d'),say=document.getElementById('say'),nav=document.getElementById('n');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,img={},fx=[];
+let cur='parada',f=0,phase='loop',laps=0,next=null,idle=0,last=0,ready=0;
+nav.innerHTML=Object.keys(A).slice(1).map(k=>`<button id="b-${k}" data-k="${k}" aria-pressed="false">${A[k][3]}</button>`).join('');
+const load=k=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{img[k]=i;ok()};i.onerror=no;i.src=k+'.webp'});
+const mark=()=>nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===(next||cur)));
+function start(k){cur=k;f=0;laps=0;phase=A[k][0]?'in':'loop';idle=0;if(k!=='parada')say.textContent=A[k][4];mark()}
+function ask(k){
+ if(!img[k]){say.textContent='Un segundito, todavía está cargando…';return}
+ if(cur==='parada')start(k);
+ else if(cur===k&&phase!=='out'){laps=k==='dormir'?laps:0}
+ else{next=k;leave();mark()}
+}
+function leave(){if(phase==='in'){phase='out'}else if(phase==='loop'){phase='out';f=A[cur][0]-1}}
+function tick(){
+ const [n,m,max]=A[cur];
+ if(phase==='in'){if(++f>=n)phase='loop'}
+ else if(phase==='loop'){if(++f>=n+m){f=n;if(cur==='parada'){if(++idle>=14&&img.vidrio)start('vidrio')}else if(++laps>=max)leave()}}
+ else if(--f<0){const was=cur,k=next;next=null;start(k||(was==='dormir'?'yoga':'parada'));if(!k&&was!=='dormir')say.textContent='Tocala o elegí qué hace.'}
+ if(cur==='dormir'&&phase==='loop'&&f%7===2)fx.push({z:1,x:150,y:330,t:0});
+}
+function heart(p){x.beginPath();x.moveTo(0,8);x.bezierCurveTo(-22,-8,-10,-24,0,-11);x.bezierCurveTo(10,-24,22,-8,0,8);x.fill()}
+function draw(){
+ const i=img[cur],r=Math.max(0,f);if(i)x.drawImage(i,r%6*W,(r/6|0)*H,W,H,0,0,W,H);
+ for(const p of fx){p.t+=.016;x.save();x.globalAlpha=Math.max(0,1-p.t/1.6);x.translate(p.x+Math.sin(p.t*5)*10,p.y-p.t*90);
+  if(p.z){x.fillStyle='#e8dcff';x.font='600 '+(24+p.t*16)+'px Fredoka,sans-serif';x.fillText('z',0,0)}else{x.scale(1.3,1.3);x.fillStyle='#ff4d6d';heart()}x.restore()}
+ while(fx[0]&&fx[0].t>1.6)fx.shift();
+}
+function loop(t){if(t-last>(calm?260:90)){last=t;tick()}draw();requestAnimationFrame(loop)}
+let down=false,trail=0;
+const at=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]};
+const pop=e=>{const[a,b]=at(e);fx.push({x:a,y:b,t:0})};
+cv.addEventListener('pointerdown',e=>{if(!ready)return;down=true;
+ if(cur==='dormir'){if(phase!=='out')leave();say.textContent='Se está despertando…';return}
+ pop(e);if(cur==='vidrio')say.textContent='¡Choque esa pata!';else if(cur==='panza'){laps=0}else ask('panza')});
+cv.addEventListener('pointermove',e=>{if(down&&cur!=='dormir'&&performance.now()-trail>160){trail=performance.now();pop(e);if(cur==='panza')laps=0}});
+addEventListener('pointerup',()=>down=false);addEventListener('pointercancel',()=>down=false);
+nav.addEventListener('click',e=>{const k=e.target.dataset.k;if(k)ask(k)});
+load('parada').then(async()=>{ready=1;say.textContent='Tocala o elegí qué hace.';requestAnimationFrame(loop);
+ for(const k of Object.keys(A).slice(1))await load(k)}).catch(()=>{say.textContent='No se pudo cargar a Lola. Recargá la página.'});
+}
+</script></body></html>

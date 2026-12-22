@@ -26,6 +26,7 @@ La animación completa está en [`docs/lola.gif`](docs/lola.gif).
 | `tools/skin.py` | Almohadillas, pancita y ojos cerrados sobre la textura |
 | `tools/luz.py` | Render con brillo en el pelo negro |
 | `tools/mkpreview.py` | Genera `docs/poses.png` y `docs/lola.gif` |
+| `tools/mkweb.py` | Genera los cuadros de la vista interactiva (`web/`) |
 
 ```bash
 pip install numpy scipy pillow
