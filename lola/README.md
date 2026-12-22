@@ -5,15 +5,32 @@ nada del resto del repositorio.
 
 ![Lola desde cuatro ángulos](docs/vistas_3d.png)
 
+![Poses](docs/poses.png)
+
+La animación completa está en [`docs/lola.gif`](docs/lola.gif).
+
 ## Estado
 
 - [x] Imagen base (`assets/ref/lola_base.png`), hecha a partir de sus fotos
 - [x] Modelo 3D con textura (`assets/ref/lola.glb`, 30.000 triángulos)
-- [ ] Poses: parada, caminando, sentada, comiendo, durmiendo
-- [ ] Gestos: panza arriba, estirarse, patas en la pantalla
+- [x] Poses: parada, caminando, sentada, comiendo, durmiendo
+- [x] Gestos: yoga (estirarse), pancita, patas en la pantalla
 - [ ] Juego y firmware para la placa
 
-El modelo tiene la cabeza girada hacia un costado, como en la imagen base; hay
-que enderezarla antes de renderizar las poses.
+## Herramientas
 
-Las fotos y videos originales no se guardan en el repositorio.
+| Archivo | Qué hace |
+|---|---|
+| `tools/rig.py` | Esqueleto, piel y patas por cinemática inversa |
+| `tools/poses.py` | Definición de cada pose y gesto |
+| `tools/skin.py` | Almohadillas, pancita y ojos cerrados sobre la textura |
+| `tools/luz.py` | Render con brillo en el pelo negro |
+| `tools/mkpreview.py` | Genera `docs/poses.png` y `docs/lola.gif` |
+
+```bash
+pip install numpy scipy pillow
+python3 lola/tools/mkpreview.py
+```
+
+Usa el lector de GLB de `tools/` del proyecto original, sin modificarlo.
+Las fotos y videos originales de Lola no se guardan en el repositorio.
