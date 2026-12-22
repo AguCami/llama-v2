@@ -15,7 +15,17 @@ La animación completa está en [`docs/lola.gif`](docs/lola.gif).
 - [x] Modelo 3D con textura (`assets/ref/lola.glb`, 30.000 triángulos)
 - [x] Poses: parada, caminando, sentada, comiendo, durmiendo
 - [x] Gestos: yoga (estirarse), pancita, patas en la pantalla
+- [x] Vista interactiva (`web/`)
 - [ ] Juego y firmware para la placa
+
+## Para retomar
+
+1. Ajustar movimientos y manchas con más videos y fotos (el más útil: panza arriba).
+   Diferencias conocidas: hocico corto y ancho, punta de la cola muy blanca, collar
+   que de lejos se ve rosa.
+2. Pasar los cuadros a 240x284 y medir cuántos entran en la memoria de la placa.
+3. Juego: caricia -> pancita, despertar -> yoga, hambre o soledad -> patas en la
+   pantalla, noche -> dormir. Probar primero en simulador.
 
 ## Herramientas
 
